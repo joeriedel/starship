@@ -493,7 +493,7 @@ func p4MoveDefaultFiles(ws string, env []string, v TaskVcs) (moved, others []str
 		switch cl := rec["change"]; {
 		case file == "" || cl == v.Changelist:
 		case cl == "default":
-			if _, err := p4Run(ws, env, v.Client, "reopen", "-c", v.Changelist, p4Escape(file)); err != nil {
+			if _, err := p4Run(ws, env, v.Client, "reopen", "-c", v.Changelist, file); err != nil {
 				return moved, others, fmt.Errorf("reopening %s into changelist %s: %v", file, v.Changelist, err)
 			}
 			moved = append(moved, file)

@@ -348,7 +348,7 @@ func TestP4NoReconcileBeforePlainTest(t *testing.T) {
 
 func TestP4ReconcileMovesDefaultFiles(t *testing.T) {
 	t.Setenv("STARSHIP_TEST_P4_PENDING", "101")
-	t.Setenv("STARSHIP_TEST_P4_OPENFILES", "a.go:default b.go:default c.go:101 d.go:102:add")
+	t.Setenv("STARSHIP_TEST_P4_OPENFILES", "a.go:default b.go:default user%40host.cfg:default c.go:101 d.go:102:add")
 	w := p4World(t, "{ kind: p4, client: supernova-ws, changelist: '101' }")
 	lead, log := p4Lead(t, w)
 	w.toTest(lead)
@@ -356,16 +356,16 @@ func TestP4ReconcileMovesDefaultFiles(t *testing.T) {
 		t.Fatalf("tester refused: %s", why)
 	}
 	got := p4Log(t, log)
-	for _, f := range []string{"a.go", "b.go"} {
+	for _, f := range []string{"a.go", "b.go", "user%40host.cfg"} {
 		if !strings.Contains(got, "reopen -c 101 //supernova/main/"+f) {
 			t.Errorf("%s not reopened into 101:\n%s", f, got)
 		}
 	}
-	if strings.Contains(got, "reopen -c 101 //supernova/main/c.go") || strings.Contains(got, "reopen -c 101 //supernova/main/d.go") || strings.Count(got, "reopen") != 2 {
+	if strings.Contains(got, "reopen -c 101 //supernova/main/c.go") || strings.Contains(got, "reopen -c 101 //supernova/main/d.go") || strings.Count(got, "reopen") != 3 || strings.Contains(got, "%2540") {
 		t.Errorf("reopened files it should not have:\n%s", got)
 	}
 	data := readFile(t, runsDir(w.bridge), w.state().Run, "reports", "reconcile.md")
-	if !strings.Contains(data, "Moved from the default changelist:\n\n- //supernova/main/a.go\n- //supernova/main/b.go\n") || !strings.Contains(data, "- //supernova/main/d.go (changelist 102)") || strings.Contains(data, "c.go") {
+	if !strings.Contains(data, "Moved from the default changelist:\n\n- //supernova/main/a.go\n- //supernova/main/b.go\n- //supernova/main/user%40host.cfg\n") || !strings.Contains(data, "- //supernova/main/d.go (changelist 102)") || strings.Contains(data, "c.go") {
 		t.Errorf("reconcile.md:\n%s", data)
 	}
 }
