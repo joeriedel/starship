@@ -18,8 +18,8 @@ import (
 )
 
 func repoRoot(t *testing.T) string {
-	root, _ := filepath.Abs("../..")
-	return root
+	_, file, _, _ := runtime.Caller(0)
+	return filepath.Join(filepath.Dir(file), "..", "..")
 }
 
 // newBridge runs ensign init against this repo as the control plane.
