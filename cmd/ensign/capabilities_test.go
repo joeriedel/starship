@@ -42,6 +42,10 @@ func TestParseCapabilities(t *testing.T) {
 		"no may": {want: Capabilities{}},
 		"full": {lines: []string{"may:", "  tools: [Read, Bash]", "  background: true", "  agents: [stages, free, supernova-scout]", "  edit: [code, docs, run, secretary, reader]", "  remote: true", "  connectors: true"},
 			want: Capabilities{Tools: []string{"Read", "Bash"}, Background: true, Agents: []string{"stages", "free", "supernova-scout"}, Edit: []string{"code", "docs", "run", "secretary", "reader"}, Remote: true, Connectors: true}},
+		"p4 list":           {lines: []string{"may:", "  p4: [submit, shelve]"}, want: Capabilities{P4: []string{"submit", "shelve"}}},
+		"p4 with remote":    {lines: []string{"may:", "  remote: true", "  p4: [submit]"}, want: Capabilities{Remote: true, P4: []string{"submit"}}},
+		"p4 unknown entry":  {lines: []string{"may:", "  p4: [submit, sync]"}, err: `may.p4: unknown p4 command "sync"`},
+		"p4 not a list":     {lines: []string{"may:", "  p4: submit"}, err: "may.p4: must be a list"},
 		"block list":        {lines: []string{"may:", "  tools:", "    - Read"}, want: Capabilities{Tools: []string{"Read"}}},
 		"crlf":              {nl: "\r\n", lines: []string{"may:", "  tools: [Read]", "  remote: true"}, want: Capabilities{Tools: []string{"Read"}, Remote: true}},
 		"empty list":        {lines: []string{"may:", "  tools: []"}, want: Capabilities{}},
@@ -70,7 +74,7 @@ func TestParseCapabilities(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 			continue
 		}
-		if !slices.Equal(got.Tools, c.want.Tools) || !slices.Equal(got.Agents, c.want.Agents) || !slices.Equal(got.Edit, c.want.Edit) ||
+		if !slices.Equal(got.Tools, c.want.Tools) || !slices.Equal(got.Agents, c.want.Agents) || !slices.Equal(got.Edit, c.want.Edit) || !slices.Equal(got.P4, c.want.P4) ||
 			got.Background != c.want.Background || got.Remote != c.want.Remote || got.Connectors != c.want.Connectors {
 			t.Errorf("%s: got %+v, want %+v", name, *got, c.want)
 		}

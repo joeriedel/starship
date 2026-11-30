@@ -266,9 +266,9 @@ func cmdHook(event string, stdin io.Reader, stdout, stderr io.Writer) int {
 			}
 		}
 		if in.AgentID != "" && bridgeErr == nil {
-			if what := p4Change(cmd); what != "" {
+			if what := p4Change(cmd, roleCaps.p4Perms()); what != "" {
 				if _, snap, _ := p4AgentTask(bridge, &in); snap != nil {
-					json.NewEncoder(stdout).Encode(denial("ensign keeps this task's files in its Perforce changelist, so `" + what + "` was refused. Only read-only p4 commands are allowed. To open files that shell commands changed, added or deleted, run `ensign p4 open <path>...`; report any other need to your caller."))
+					json.NewEncoder(stdout).Encode(denial("this role can't change the depot or server, so `" + what + "` was refused. Open files you open by hand with `-c` and the task's changelist; to open files that shell commands changed, added or deleted, run `ensign p4 open <path>...`; report any need to submit, shelve or otherwise change the depot to your caller."))
 				}
 			}
 		}

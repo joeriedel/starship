@@ -18,6 +18,7 @@ type Capabilities struct {
 	Agents     []string // Agent subagent_type: "stages", "free", "others" or literal role names
 	Edit       []string // folder kinds, see editKinds
 	Remote     bool     // may change a remote
+	P4         []string // p4 depot and server commands allowed without Remote; submit only here, see p4DepotCommands
 	Connectors bool     // connector tools pass the whitelist; connectorDecision still governs them
 }
 
@@ -33,7 +34,7 @@ type frontmatterError struct{ err error }
 func (e *frontmatterError) Error() string { return e.err.Error() }
 func (e *frontmatterError) Unwrap() error { return e.err }
 
-var mayKeys = []string{"tools", "background", "agents", "edit", "remote", "connectors"}
+var mayKeys = []string{"tools", "background", "agents", "edit", "remote", "p4", "connectors"}
 
 // parseCapabilities reads the `may:` block of a role file. A file with no `may:` gets empty capabilities, which allow nothing. label names the file in an error.
 func parseCapabilities(label string, data []byte) (*Capabilities, error) {
@@ -101,6 +102,14 @@ func parseCapabilities(label string, data []byte) (*Capabilities, error) {
 	for _, kind := range caps.Edit {
 		if !slices.Contains(editKinds, kind) {
 			return nil, fmt.Errorf("%s: may.edit: unknown folder kind %q (the kinds are %s)", label, kind, strings.Join(editKinds, ", "))
+		}
+	}
+	if caps.P4, err = list("p4"); err != nil {
+		return nil, err
+	}
+	for _, c := range caps.P4 {
+		if !slices.Contains(p4DepotCommands, c) {
+			return nil, fmt.Errorf("%s: may.p4: unknown p4 command %q (the commands are %s)", label, c, strings.Join(p4DepotCommands, ", "))
 		}
 	}
 	if caps.Background, err = flag("background"); err != nil {

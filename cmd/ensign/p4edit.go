@@ -380,7 +380,7 @@ func p4AfterEdit(bridge string, in *HookInput) string {
 	return ""
 }
 
-// p4ReconcileBefore runs the project's @reconcile binding before a test stage starts, when it defines one; ensign reconciles nothing on its own. The lines the binding prints are appended to reports/reconcile.md and summarised in d.Reconciled for the lead. A task of another kind, or a project with no @reconcile, does nothing.
+// p4ReconcileBefore runs the project's @reconcile binding before a test stage starts, when it defines one; ensign reconciles nothing else on its own. It then moves the files the client has opened in the default changelist into the task's changelist and notes the files opened in another numbered changelist, which it leaves alone. The lines the binding prints and the files moved or left are appended to reports/reconcile.md and summarised in d.Reconciled for the lead. A task of another kind does nothing, nor does one with no @reconcile whose client has nothing in the default or another changelist.
 func p4ReconcileBefore(r *RunFiles, d *Dispatch) error {
 	if r.Snap.Task == "" {
 		return nil
@@ -392,31 +392,55 @@ func p4ReconcileBefore(r *RunFiles, d *Dispatch) error {
 	if v.Kind != "p4" {
 		return nil
 	}
-	if _, ok := r.Snap.Bindings["reconcile"]; !ok {
-		return nil
-	}
+	_, bound := r.Snap.Bindings["reconcile"]
 	if v.Changelist == "" {
+		if !bound {
+			return nil
+		}
 		return errors.New("reconcile: the task has no changelist recorded in task.md")
 	}
 	env := p4Env(r, v, "")
-	out, _, err := p4Bound(r, env, "reconcile")
+	var opened []string
+	if bound {
+		out, _, err := p4Bound(r, env, "reconcile")
+		if err != nil {
+			return err
+		}
+		for _, l := range strings.Split(out, "\n") {
+			if l = strings.TrimSpace(l); l != "" {
+				opened = append(opened, l)
+			}
+		}
+	}
+	moved, others, err := p4MoveDefaultFiles(r.Snap.Workspace, env, v)
 	if err != nil {
 		return err
 	}
-	var opened []string
-	for _, l := range strings.Split(out, "\n") {
-		if l = strings.TrimSpace(l); l != "" {
-			opened = append(opened, l)
-		}
+	if !bound && len(moved) == 0 && len(others) == 0 {
+		return nil
 	}
 	section := fmt.Sprintf("## %s (%s), %s\n\nChangelist %s.\n\n", d.Stage, d.ID, time.Now().Format(time.RFC3339), v.Changelist)
-	if len(opened) == 0 {
+	if bound && len(opened) == 0 {
 		section += "No files opened.\n\n"
 	}
 	for _, l := range opened {
 		section += "- " + l + "\n"
 	}
 	if len(opened) > 0 {
+		section += "\n"
+	}
+	if len(moved) > 0 {
+		section += "Moved from the default changelist:\n\n"
+		for _, l := range moved {
+			section += "- " + l + "\n"
+		}
+		section += "\n"
+	}
+	if len(others) > 0 {
+		section += "Left in another changelist:\n\n"
+		for _, l := range others {
+			section += "- " + l + "\n"
+		}
 		section += "\n"
 	}
 	file := filepath.Join(r.Dir, "reports", "reconcile.md")
@@ -431,16 +455,51 @@ func p4ReconcileBefore(r *RunFiles, d *Dispatch) error {
 	if cerr := f.Close(); werr != nil || cerr != nil {
 		return errors.Join(werr, cerr)
 	}
-	if len(opened) > 0 {
-		shown := opened
+	shorten := func(names []string) string {
+		shown := names
 		if len(shown) > 10 {
 			shown = shown[:10]
 		}
-		d.Reconciled = fmt.Sprintf("Reconcile before this stage opened %d file(s) in changelist %s: %s", len(opened), v.Changelist, joinFileNames(shown))
-		if len(opened) > len(shown) {
-			d.Reconciled += fmt.Sprintf(", and %d more", len(opened)-len(shown))
+		s := joinFileNames(shown)
+		if len(names) > len(shown) {
+			s += fmt.Sprintf(", and %d more", len(names)-len(shown))
 		}
-		d.Reconciled += ". Every pass is listed in " + file
+		return s
+	}
+	var notes []string
+	if len(opened) > 0 {
+		notes = append(notes, fmt.Sprintf("Reconcile before this stage opened %d file(s) in changelist %s: %s", len(opened), v.Changelist, shorten(opened)))
+	}
+	if len(moved) > 0 {
+		notes = append(notes, fmt.Sprintf("Moved %d file(s) from the default changelist into changelist %s: %s", len(moved), v.Changelist, shorten(moved)))
+	}
+	if len(others) > 0 {
+		notes = append(notes, fmt.Sprintf("Left %d file(s) in other changelists: %s", len(others), shorten(others)))
+	}
+	if len(notes) > 0 {
+		d.Reconciled = strings.Join(notes, ". ") + ". Every pass is listed in " + file
 	}
 	return nil
+}
+
+// p4MoveDefaultFiles reopens the files the task's client has open in the default changelist into the task's changelist, and returns them, with the files open in any other numbered changelist than the task's, which it leaves alone and returns as "file (changelist n)".
+func p4MoveDefaultFiles(ws string, env []string, v TaskVcs) (moved, others []string, err error) {
+	out, err := p4Run(ws, env, v.Client, "-ztag", "opened", "-C", v.Client)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, rec := range p4Records(out) {
+		file := rec["depotFile"]
+		switch cl := rec["change"]; {
+		case file == "" || cl == v.Changelist:
+		case cl == "default":
+			if _, err := p4Run(ws, env, v.Client, "reopen", "-c", v.Changelist, p4Escape(file)); err != nil {
+				return moved, others, fmt.Errorf("reopening %s into changelist %s: %v", file, v.Changelist, err)
+			}
+			moved = append(moved, file)
+		default:
+			others = append(others, file+" (changelist "+cl+")")
+		}
+	}
+	return moved, others, nil
 }

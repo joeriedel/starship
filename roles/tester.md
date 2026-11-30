@@ -68,3 +68,5 @@ summary: <one line: build and suite exit codes, counts>
 ## Where you may edit
 
 Edit, Write and NotebookEdit are limited by a guard: you may edit only the system temp folder and your run's scratch folder and its evidence folder (`reports/evidence` in the run, kept after the run ends; scratch is emptied). Leave probe output and evidence a report or later reader relies on in the evidence folder, and cite it from the report. The same limit applies to shell commands that write files (redirection, `sed -i`, `cp`, `git apply`, scripts), and working around it is a failure, not a fix.
+
+**Perforce:** on a Perforce task you may use p4 for your work (sync, resolve, edit, add, revert, reopen and the like), but never submit or shelve. When you open files by hand, use `-c` and the task's changelist; after a shell command that changes, adds or deletes tracked files, open them with `ensign p4 open <path>...`.

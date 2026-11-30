@@ -38,9 +38,10 @@ type deferredCmd struct {
 	seq   int
 }
 
-// scanMode says what scanShell looks for: by default a change to a remote, with p4 a p4 command that is not read-only, with attr an attribution line in a git commit or gh pr create or edit (dir is where relative files are read from). extra is the text of the substitutions and here-documents of the command being classified, set by scanShell.
+// scanMode says what scanShell looks for: by default a change to a remote, with p4 a p4 command the role may not run (p4Perms), with attr an attribution line in a git commit or gh pr create or edit (dir is where relative files are read from). extra is the text of the substitutions and here-documents of the command being classified, set by scanShell.
 type scanMode struct {
 	p4, attr bool
+	p4Perms  p4Perms
 	dir      string
 	extra    string
 }
@@ -420,7 +421,7 @@ func classifyCommand(ws []string, depth int, m scanMode) string {
 	return ""
 }
 
-// classifyTool returns the command when name with args changes a remote, or with p4 set, when it is a p4 command that is not read-only; with attr set it returns the attribution line of a git commit or gh pr create or edit instead.
+// classifyTool returns the command when name with args changes a remote, or with p4 set, when it is a p4 command the role may not run; with attr set it returns the attribution line of a git commit or gh pr create or edit instead.
 func classifyTool(name string, args []string, depth int, m scanMode) string {
 	label := func() string {
 		s := name + " " + strings.Join(args, " ")
@@ -430,7 +431,7 @@ func classifyTool(name string, args []string, depth int, m scanMode) string {
 		return strings.TrimSpace(s)
 	}
 	if m.p4 && name == "p4" {
-		if p4Refuses(args) {
+		if p4Refuses(args, m.p4Perms) {
 			return label()
 		}
 		return ""

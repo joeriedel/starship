@@ -46,7 +46,7 @@ You do not look for bugs, error-handling gaps, crashes or spec mismatches. Those
   leave it.
 - **Wait for long commands by ending your turn.** A command that may outlive one tool call runs with `run_in_background`; end your turn and you are woken when it exits. Never wait by matching process names or command lines (`pgrep -f`, `ps | grep`): the check matches the waiting command itself and never ends. Before handing back, stop with TaskStop any background command you started that is still running.
 - **Never commit, push, shelve or submit.**
-- **In a Perforce workspace never run `p4 edit`, `p4 add`, `p4 reconcile` or `p4 reopen`.** The hook refuses your p4 commands other than read-only ones. Ensign opens your files in the task's changelist as you edit and add the files you write; after a shell command that changes, adds or deletes tracked files, open them with `ensign p4 open <path>...`. A refusal naming another changelist is reported to your caller, not worked around.
+- **In a Perforce workspace you may use p4 for your work** (sync, resolve, edit, add, revert, reopen and the like), but never submit or shelve: the hook refuses the p4 commands that change the depot or server. Ensign opens your files in the task's changelist as you edit and add the files you write; when you open files by hand, use `-c` and the task's changelist, and after a shell command that changes, adds or deletes tracked files, open them with `ensign p4 open <path>...`. A refusal naming another changelist is reported to your caller, not worked around.
 
 Read narrowly, batch lookups into one command, and don't browse beyond the change.
 
