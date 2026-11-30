@@ -161,7 +161,7 @@ func cmdLink(args []string, out io.Writer) error {
 		if note := migrateWorkspaces(bridge); note != "" {
 			fmt.Fprintln(out, note)
 		}
-		note, err := migrateMailRead(bridge)
+		note, err := migrateRecords(bridge)
 		if err != nil {
 			note = "starship: " + err.Error()
 		}
@@ -728,7 +728,7 @@ func hookSessionStart(in *HookInput, bridge string, stdout, stderr io.Writer) in
 	if note := migrateWorkspaces(bridge); note != "" {
 		lines.add(linePriorityMigrate, note)
 	}
-	if note, err := migrateMailRead(bridge); err != nil {
+	if note, err := migrateRecords(bridge); err != nil {
 		lines.add(linePriorityMigrate, "starship: "+err.Error())
 	} else if note != "" {
 		lines.add(linePriorityMigrate, note)

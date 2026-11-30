@@ -199,7 +199,7 @@ func TestBriefingTopicPrints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"ensign brief", "--also <source>=<item>", "one `reader` agent per brief", "all of them at once", "reader/intake/", "ensign journal commit"} {
+	for _, want := range []string{"ensign brief", "--also <source>=<item>", "one `reader` agent per brief", "all of them at once", "reader/intake/", "ensign journal commit", "`reader/mail-read/<source>/<YYYY-MM-DD>.md`", "`items-archive/<YYYY-MM>.md`", "On a `reader/mail-read/<source>/<YYYY-MM-DD>.md` day file: keep lines added on either side and keep removed lines removed"} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("briefing topic lacks %q", want)
 		}

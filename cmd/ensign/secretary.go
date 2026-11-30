@@ -226,7 +226,7 @@ func parseItems(bridge string, goals []secretaryGoal) ([]secretaryItem, error) {
 	if err != nil || !found {
 		return nil, err
 	}
-	entries, lines, err := blockEntries(path, fb, itemsFence, []string{"id", "title", "goal", "status", "due", "sources", "tasks", "log"})
+	entries, lines, err := blockEntries(path, fb, itemsFence, itemKeys)
 	if err != nil {
 		return nil, err
 	}

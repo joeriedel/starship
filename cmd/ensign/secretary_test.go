@@ -263,7 +263,7 @@ func TestSecretaryRole(t *testing.T) {
 		`(?i)only actions for the user and things the user waits on`,
 		`(?i)announcements and FYIs do not`,
 		`(?i)each change logged|add a log entry with the date and its source`,
-		`(?i)older than 14 days to .items-archive\.md.`,
+		`(?i)older than 14 days to .items-archive/<YYYY-MM>\.md.`,
 		`briefings/<YYYY-MM-DD>\.md`,
 		`(?i)within 48 hours or earlier|next 48 hours`,
 		`(?i)blocking someone`,
