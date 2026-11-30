@@ -142,6 +142,21 @@ func TestP4GuardHook(t *testing.T) {
 		}
 	})
 
+	t.Run("untagged agent", func(t *testing.T) {
+		w := p4World(t, "{ kind: p4, client: supernova-ws, changelist: '101' }")
+		installShippedRoles(t, w.bridge)
+		p4Coder(t, w)
+		// The lead dispatches a free role without a hook decision, so the agent has no transcript and no run tag.
+		for _, c := range []string{"p4 shelve -c 5", "p4 submit"} {
+			if !bash(w, "agent98", "explorer", c) {
+				t.Errorf("untagged explorer's %q allowed", c)
+			}
+		}
+		if bash(w, "agent98", "explorer", "p4 edit a") {
+			t.Error("untagged explorer's p4 edit denied")
+		}
+	})
+
 	t.Run("git", func(t *testing.T) {
 		g := newWorld(t)
 		glead, why := g.runStart()

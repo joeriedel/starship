@@ -254,6 +254,25 @@ func p4AgentTask(bridge string, in *HookInput) (dir string, snap *Snapshot, v Ta
 	return dir, snap, v
 }
 
+// p4GuardApplies reports whether the p4 guard covers an agent: it is tagged with a run on a Perforce task, or it carries no tag, as agents the lead dispatches outside the stages do, and one of its session's live runs is on a Perforce task. An unreadable run or task leaves the agent uncovered.
+func p4GuardApplies(bridge string, in *HookInput) bool {
+	if run, _ := agentTag(in); run != "" {
+		_, snap, _ := p4AgentTask(bridge, in)
+		return snap != nil
+	}
+	live, _ := liveSessionRuns(bridge, in.SessionID)
+	for _, id := range live {
+		var snap Snapshot
+		if readJSON(filepath.Join(runsDir(bridge), id, "pipeline.json"), &snap) != nil || snap.Task == "" {
+			continue
+		}
+		if v, err := taskVcsOf(bridge, snap.Task); err == nil && v.Kind == "p4" {
+			return true
+		}
+	}
+	return false
+}
+
 // p4EditTarget finds, without the run lock, the Perforce task of an agent's Edit, Write or NotebookEdit and the file it changes. It returns nil for anything else: a session's call, an agent outside a run, a task of another kind, or a file outside the task's workspace. The run's snapshot never changes, so reading it needs no lock, and git tasks wait on nothing.
 func p4EditTarget(bridge string, in *HookInput) (r *RunFiles, v TaskVcs, file string) {
 	if !isEditTool(in.ToolName) || in.AgentID == "" {
