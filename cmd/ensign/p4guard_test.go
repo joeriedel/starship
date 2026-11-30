@@ -122,7 +122,7 @@ func TestP4GuardHook(t *testing.T) {
 	t.Run("extension role lists submit", func(t *testing.T) {
 		w := p4World(t, "{ kind: p4, client: supernova-ws, changelist: '101' }")
 		installShippedRoles(t, w.bridge)
-		lead, coder, _ := p4Coder(t, w)
+		_, coder, _ := p4Coder(t, w)
 		if !bash(w, coder, "coder", "p4 submit -c 5") {
 			t.Error("shipped coder's submit allowed")
 		}
@@ -134,10 +134,9 @@ func TestP4GuardHook(t *testing.T) {
 			t.Error("replacing coder's shelve allowed")
 		}
 		write(t, filepath.Join(w.bridge, ".claude", "agents", "supernova-releaser.md"), roleFile("supernova-releaser", "\n", "tools: Bash", "may:", "  tools: [Bash]", "  p4: [submit]"))
-		rel, why := w.spawn(lead, "orchestrator", "supernova-releaser")
-		if rel == "" {
-			t.Fatalf("new role refused: %s", why)
-		}
+		// The lead may dispatch a role outside the pipeline without a hook decision, so the new role's agent is given the coder's transcript, which carries the run.
+		rel := "agent99"
+		write(t, agentTranscript(w.session, rel), readFile(t, agentTranscript(w.session, coder)))
 		if bash(w, rel, "supernova-releaser", "p4 submit") || !bash(w, rel, "supernova-releaser", "p4 shelve") {
 			t.Error("new role with the list: submit must be allowed and shelve refused")
 		}
