@@ -296,8 +296,31 @@ func TestSecretaryWeighsTo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	re := `(?i)through a list, group, channel or team \(.to:.\) weighs less than one addressed to the user directly, and an entry without .to:. is read as before`
+	re := `(?i)through a list, group, channel or team \(.to:.\) weighs less than one addressed to the user directly, and an entry without .to:. is handled by the ownership rule below`
 	if !regexp.MustCompile(re).Match(data) {
 		t.Errorf("roles/secretary.md does not match %q", re)
+	}
+}
+
+func TestSecretaryOwnership(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(repoRoot(t), "roles", "secretary.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := string(data)
+	for _, re := range []string{
+		`(?i)only when a source names the user for it`,
+		`(?i)an ask to a team, list or group .*do not by themselves make it the user's`,
+		`(?i)a role the user holds on the thing \(requester, reporter, watcher, author\)`,
+		`(?i)never infer ownership from them`,
+		`(?i)an entry without .to:. is an older entry: do not assume the user was named`,
+		`(?i)when nothing in its .ask:., .user:. or source names the user, it is not the user's`,
+		`(?i).user:. and a non-.none. .ask:. alone do not count as naming the user`,
+		`(?i)only text that actually names the user counts`,
+		`(?i)may show it as context or something to check, marked as not assigned to the user`,
+	} {
+		if !regexp.MustCompile(re).MatchString(doc) {
+			t.Errorf("roles/secretary.md does not match %q", re)
+		}
 	}
 }
