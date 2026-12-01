@@ -75,7 +75,7 @@ sources:
       GH_HOST: git.supernova.example
 ```
 
-A mail or slack source may also take `digest:`, a list of items from its own `watch` list (compared the same way; an item not in `watch`, or listed twice, is refused) that are read as a digest, for a folder or channel of automated notifications. The brief marks them `(digest)`: the reader writes one entry per subject group (a ticket, bug or review id, else the normalized subject) with the count, first and last times, latest state and a link to the latest message, and still writes its own entry for any message that names the user or asks something of them. No other kind takes `digest:`. Batches and the cap of 50 things apply to digest items too.
+A mail or slack source may also take `digest:`, a list of items from its own `watch` list (compared the same way; an item not in `watch`, or listed twice, is refused) that are read as a digest, for a folder or channel of automated notifications. The brief marks them `(digest)`: the reader writes one entry per subject group (a ticket, bug or review id, else the normalized subject) with the count, first and last times, latest state and a link to the latest message, and still writes its own entry for any message that names the user or asks something of the user (a list's ask does not count). No other kind takes `digest:`. Batches and the cap of 50 things apply to digest items too.
 
 ```yaml
   work-alerts:

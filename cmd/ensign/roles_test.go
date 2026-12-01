@@ -107,6 +107,14 @@ func TestReaderRoleRules(t *testing.T) {
 		`(?i)keep its entry and mark it unreadable, with the date`,
 		`(?i)never drop facts because the source went away`,
 		`(?i)first look, changed .saying what changed., unchanged, or unreadable`,
+		`(?s)- involved: [^\n]*\n  - to: <how it reached the user`,
+		`(?i)filled only from what the source itself shows`,
+		`(?i)named directly.*through <name>. for a named list, group, channel or team.*unknown`,
+		`(?i)never infer the user's role`,
+		`(?i)an ask sent to a list, group, channel or team is that list's ask.*not the user's.*set .user:. to .no. unless the user is named`,
+		`(?i).waited on. requires the user to be named`,
+		`(?i)ask: <any ask addressed to the user`,
+		`(?i)an ask sent to a list, group, channel or team is that list's ask and does not make a message its own entry`,
 	} {
 		if !regexp.MustCompile(re).MatchString(doc) {
 			t.Errorf("roles/reader.md does not match %q", re)
@@ -280,5 +288,16 @@ func TestDownloadRules(t *testing.T) {
 				t.Errorf("%s does not match %q", rel, re)
 			}
 		}
+	}
+}
+
+func TestSecretaryWeighsTo(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(repoRoot(t), "roles", "secretary.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	re := `(?i)through a list, group, channel or team \(.to:.\) weighs less than one addressed to the user directly, and an entry without .to:. is read as before`
+	if !regexp.MustCompile(re).Match(data) {
+		t.Errorf("roles/secretary.md does not match %q", re)
 	}
 }
