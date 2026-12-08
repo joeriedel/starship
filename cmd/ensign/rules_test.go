@@ -44,7 +44,7 @@ const projectRules = `rules:
   - Never touch the vault.
 `
 
-func TestRulesCombineInLayerOrderWithDuplicatesDropped(t *testing.T) {
+func TestExtensionRulesReachTheRunAndListRulesInYAMLAreRetired(t *testing.T) {
 	w := newWorld(t)
 	w.declareRules(projectRules)
 	w.addTask("t")
@@ -52,12 +52,11 @@ func TestRulesCombineInLayerOrderWithDuplicatesDropped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "Do t.\n\n## Project rules\n\n- Name tests after behaviour.\n- Keep commits small.\n- Run the linter.\n- Never touch the vault.\n"
-	if !strings.HasSuffix(snap.WorkItem, want) {
-		t.Errorf("work item:\n%s", snap.WorkItem)
+	if strings.Contains(snap.WorkItem, "Project rules") {
+		t.Errorf("rules no longer go into the work item:\n%s", snap.WorkItem)
 	}
-	if len(snap.Rules) != 4 || !strings.HasPrefix(snap.Rules[0].Source, "extension:house:") || !strings.HasPrefix(snap.Rules[1].Source, "extension:house:") || !strings.HasPrefix(snap.Rules[2].Source, "bridge:bridge.yaml:") || !strings.HasPrefix(snap.Rules[3].Source, "project:") {
-		t.Errorf("rules %+v", snap.Rules)
+	if len(snap.Rules) != 2 || !strings.HasPrefix(snap.Rules[0].Source, "extension:house:") || !strings.HasPrefix(snap.Rules[1].Source, "extension:house:") {
+		t.Errorf("only the extension's rules should remain: %+v", snap.Rules)
 	}
 }
 
@@ -71,10 +70,7 @@ func TestRulesComeFromLocationsAndNotFromTheTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasSuffix(snap.WorkItem, "## Project rules\n\n- Never touch the vault.\n- Mock the network.\n") {
-		t.Errorf("work item:\n%s", snap.WorkItem)
-	}
-	if !strings.Contains(snap.Rules[1].Source, "#client:") {
+	if len(snap.Rules) != 1 || snap.Rules[0].Text != "Mock the network." || !strings.Contains(snap.Rules[0].Source, "#client:") {
 		t.Errorf("rules %+v", snap.Rules)
 	}
 }
@@ -87,7 +83,7 @@ func TestRulesInSubtaskRunAndRetry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(snap.WorkItem, "## Subtask 01-a") || strings.Count(snap.WorkItem, "## Project rules") != 1 || strings.Index(snap.WorkItem, "## Subtask") > strings.Index(snap.WorkItem, "## Project rules") {
+	if !strings.Contains(snap.WorkItem, "## Subtask 01-a") || strings.Contains(snap.WorkItem, "Project rules") {
 		t.Errorf("subtask work item:\n%s", snap.WorkItem)
 	}
 
@@ -95,7 +91,7 @@ func TestRulesInSubtaskRunAndRetry(t *testing.T) {
 	w.approve()
 	lead, _ := w.spawn("", "", "orchestrator")
 	w.failRun(lead)
-	w.declareRules("rules:\n  - Changed after the first run.\n")
+	write(w.t, filepath.Join(w.bridge, "extensions", "house", "extension.yaml"), "name: house\nsummary: house rules\nrules:\n  - Changed after the first run.\n")
 	w.writeTaskFile("auth-refactor", "## Goal\n\nEdited goal.\n")
 	w.retryStep("1")
 	r, err := readRun(w.bridge, w.step(1).Run)
@@ -103,14 +99,15 @@ func TestRulesInSubtaskRunAndRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	wi := r.Snap.WorkItem
-	if strings.Count(wi, "## Project rules") != 1 || strings.Index(wi, "## Project rules") > strings.Index(wi, "## Current state") {
+	if strings.Contains(wi, "Project rules") || !strings.Contains(wi, "Edited goal.") {
 		t.Errorf("retry work item:\n%s", wi)
 	}
-	if i, j, k := strings.Index(wi, "Edited goal."), strings.Index(wi, "## Project rules"), strings.Index(wi, "## Current state"); i < 0 || i > j || j > k {
-		t.Errorf("order should be goal, rules, state:\n%s", wi)
+	if len(r.Snap.Rules) != 2 || r.Snap.Rules[0].Text != "Name tests after behaviour." {
+		t.Errorf("the retry should keep the frozen rules: %+v", r.Snap.Rules)
 	}
-	if strings.Contains(wi, "Changed after") || len(r.Snap.Rules) != 4 {
-		t.Errorf("the retry should keep the frozen rules: %+v\n%s", r.Snap.Rules, wi)
+	section := rulesSection(r.Snap.BridgeRules, r.Snap.ProjectRules, r.Snap.Rules)
+	if !strings.Contains(section, "- Name tests after behaviour. (from extension:house:") || strings.Contains(section, "Changed after") {
+		t.Errorf("section:\n%s", section)
 	}
 }
 
@@ -122,9 +119,11 @@ func TestEmptyProjectRulesKeyIsIgnored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "Do t.\n\n## Project rules\n\n- Name tests after behaviour.\n- Keep commits small.\n- Run the linter.\n"
-	if !strings.HasSuffix(snap.WorkItem, want) || len(snap.Rules) != 3 {
-		t.Errorf("work item:\n%s", snap.WorkItem)
+	if len(snap.Rules) != 2 {
+		t.Errorf("rules %+v", snap.Rules)
+	}
+	if got := retiredRulesWarnings(w.bridge, "supernova"); len(got) != 1 || !strings.Contains(got[0], "bridge.yaml") {
+		t.Errorf("an empty project list should not warn, the bridge's list should: %v", got)
 	}
 }
 
@@ -138,19 +137,49 @@ func TestNoRulesLeavesTheWorkItemAlone(t *testing.T) {
 	if strings.Contains(snap.WorkItem, "Project rules") || snap.Rules != nil {
 		t.Errorf("work item:\n%s", snap.WorkItem)
 	}
-	if out := w.run("supernova/t", "--dry-run"); strings.Contains(out, "\nrules\n") {
+	out := w.run("supernova/t", "--dry-run")
+	if strings.Contains(out, "\nrules\n") || strings.Contains(out, "warning") {
 		t.Errorf("summary:\n%s", out)
 	}
 }
 
-func TestRunSummaryShowsRuleSources(t *testing.T) {
+func TestRunSummaryShowsRuleSourcesAndRetiredListWarnings(t *testing.T) {
 	w := newWorld(t)
 	w.declareRules(projectRules)
 	w.addTask("t")
 	out := w.run("supernova/t", "--dry-run")
-	for _, want := range []string{"\nrules\n", "Name tests after behaviour.   from extension:house:", "Run the linter.   from bridge:bridge.yaml:", "Never touch the vault.   from project:"} {
+	for _, want := range []string{"\nrules\n", "Name tests after behaviour.   from extension:house:", "warning: bridge.yaml still has a rules: value", "RULES.md at the bridge root", "warning: projects/supernova/project.yaml still has a rules: value", "projects/supernova/RULES.md"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("summary lacks %q:\n%s", want, out)
 		}
+	}
+	if strings.Contains(out, "Run the linter.   from") {
+		t.Errorf("a retired list's rules must not be listed:\n%s", out)
+	}
+}
+
+func TestTaskOpenWarnsOfRetiredRulesLists(t *testing.T) {
+	w := newWorld(t)
+	w.declareRules(projectRules)
+	w.addTask("t")
+	var open strings.Builder
+	if err := openTask(w.bridge, "supernova/t", filepath.Join(w.bridge, "projects/supernova/tasks/t"), &open); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"bridge.yaml still has a rules: value", "projects/supernova/project.yaml still has a rules: value"} {
+		if !strings.Contains(open.String(), want) {
+			t.Errorf("task open lacks %q:\n%s", want, open.String())
+		}
+	}
+}
+
+func TestRulesSectionListsRunRulesWithSources(t *testing.T) {
+	got := rulesSection("Bridge text.", "", []Rule{{Text: "Keep it small.", Source: "extension:house:4"}, {Text: "Mock it.", Source: "location:x#client:9"}})
+	want := "## Rules for every agent\n\nThese rules apply to every agent.\n\nBridge text.\n\n- Keep it small. (from extension:house:4)\n- Mock it. (from location:x#client:9)\n\n"
+	if got != want {
+		t.Errorf("section:\n%q", got)
+	}
+	if rulesSection("", "", nil) != "" {
+		t.Errorf("no rules, no section")
 	}
 }

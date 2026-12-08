@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -196,6 +197,33 @@ func TestRunDispatchesGetTheSnapshotNotTheLiveFiles(t *testing.T) {
 	}
 }
 
+func TestEveryRunDispatchGetsTheRunsListRulesWithSources(t *testing.T) {
+	w := linkedWorld(t)
+	root, _ := filepath.Abs("../..")
+	write(t, filepath.Join(w.bridge, "bridge.yaml"), "control-plane:\n  path: "+root+"\nuse: [house]\n")
+	write(t, filepath.Join(w.bridge, "extensions", "house", "extension.yaml"), "name: house\nsummary: house rules\nrules:\n  - Name tests after behaviour.\n")
+	w.writeRules(bridgeRulesText, projectRulesText)
+	w.openSupernovaTask()
+	w.readRulesFiles()
+	w.run("supernova/auth-refactor")
+	w.approve()
+	want := "- Name tests after behaviour. (from extension:house:"
+	lead, prompt := w.spawnLead()
+	if !strings.Contains(prompt, want) || strings.Contains(prompt, "## Project rules") {
+		t.Errorf("lead:\n%s", prompt)
+	}
+	for _, role := range []string{"coder", "explorer"} {
+		_, prompt, ok := w.dispatch(lead, "orchestrator", role)
+		if !ok || !strings.Contains(prompt, want) || strings.Index(prompt, want) < strings.Index(prompt, projectRulesText) {
+			t.Errorf("%s (rewritten %v) should get the list rules after the files:\n%s", role, ok, prompt)
+		}
+	}
+	_, prompt, _ = w.dispatch("", "", "explorer")
+	if !strings.Contains(prompt, want) {
+		t.Errorf("the session's free role in the run:\n%s", prompt)
+	}
+}
+
 func TestRetryKeepsTheOriginalRules(t *testing.T) {
 	w := linkedWorld(t)
 	w.writeRules(bridgeRulesText, projectRulesText)
@@ -214,7 +242,7 @@ func TestRetryKeepsTheOriginalRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if snap.BridgeRules != bridgeRulesText || snap.ProjectRules != projectRulesText {
+	if snap.BridgeRules != bridgeRulesText || snap.ProjectRules != projectRulesText || !slices.Equal(snap.Rules, old.Snap.Rules) {
 		t.Errorf("the retry's rules = %q, %q, want the original run's", snap.BridgeRules, snap.ProjectRules)
 	}
 }

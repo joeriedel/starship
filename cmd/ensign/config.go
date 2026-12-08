@@ -346,7 +346,7 @@ type Layer struct {
 		Ops []yaml.Node `yaml:"ops"`
 	} `yaml:"pipelines"`
 	Bindings  yaml.Node                `yaml:"bindings"`
-	Rules     yaml.Node                `yaml:"rules"` // standing run rules, one string each; the task layer's are ignored
+	Rules     yaml.Node                `yaml:"rules"` // retired in bridge.yaml and project.yaml (RULES.md replaces it) and ignored in task.md; read for a location's rules
 	Use       []string                 `yaml:"use"`
 	Skills    yaml.Node                `yaml:"skills"`
 	Workspace string                   `yaml:"workspace"` // the old place for a code location, now in machine.yaml; read only to move it
@@ -586,6 +586,37 @@ func (c *Config) addRules(n *yaml.Node, label string) error {
 		c.Rules = append(c.Rules, Rule{Text: text, Source: fmt.Sprintf("%s:%d", label, written.Line)})
 	}
 	return nil
+}
+
+// retiredRulesWarnings names the files whose top-level rules: is still set to anything but null or an empty list: bridge.yaml and the project's project.yaml no longer contribute list rules, RULES.md replaces them.
+func retiredRulesWarnings(bridge, project string) []string {
+	var out []string
+	has := func(file string) bool {
+		var l struct {
+			Rules yaml.Node `yaml:"rules"`
+		}
+		if readYAML(file, &l) != nil {
+			return false
+		}
+		n := &l.Rules
+		if n.Kind == yaml.AliasNode {
+			n = n.Alias
+		}
+		switch n.Kind {
+		case 0:
+			return false
+		case yaml.ScalarNode:
+			return n.Tag != "!!null"
+		}
+		return len(n.Content) > 0
+	}
+	if has(filepath.Join(bridge, "bridge.yaml")) {
+		out = append(out, "bridge.yaml still has a rules: value, which is no longer read; move those rules into RULES.md at the bridge root")
+	}
+	if project != "" && has(filepath.Join(bridge, "projects", project, "project.yaml")) {
+		out = append(out, fmt.Sprintf("projects/%s/project.yaml still has a rules: value, which is no longer read; move those rules into projects/%s/RULES.md", project, project))
+	}
+	return out
 }
 
 // decodeFrontmatter decodes the front returned by splitFrontmatter; the leading newline stands in for the dropped opening --- line, so node lines are file lines. The line correction is applied once, by yamlUnmarshal, to the prefixed text.
@@ -987,7 +1018,7 @@ func loadTarget(bridge string, t Target) (*Config, error) {
 		if err := c.addBindings(&l.layer.Bindings, l.label, l.file); err != nil {
 			return nil, err
 		}
-		if !strings.HasPrefix(l.label, "task:") {
+		if strings.HasPrefix(l.label, "location:") {
 			if err := c.addRules(&l.layer.Rules, l.label); err != nil {
 				return nil, err
 			}

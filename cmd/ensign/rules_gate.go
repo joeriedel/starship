@@ -51,13 +51,23 @@ func liveRules(bridge, session string) (bridgeRules, projectRules string) {
 	return bridgeRules, projectRules
 }
 
-// rulesSection is the section every agent's prompt starts its brief with: the bridge's rules, then the project's. It is empty when both are blank.
-func rulesSection(bridgeRules, projectRules string) string {
+// rulesSection is the section every agent's prompt starts its brief with: the bridge's rules, then the project's, then the run's list rules, each with its source. It is empty when all are blank.
+func rulesSection(bridgeRules, projectRules string, list []Rule) string {
 	var parts []string
 	for _, r := range []string{bridgeRules, projectRules} {
 		if r = strings.TrimSpace(r); r != "" {
 			parts = append(parts, r)
 		}
+	}
+	if len(list) > 0 {
+		var b strings.Builder
+		for i, r := range list {
+			if i > 0 {
+				b.WriteString("\n")
+			}
+			fmt.Fprintf(&b, "- %s (from %s)", r.Text, r.Source)
+		}
+		parts = append(parts, b.String())
 	}
 	if len(parts) == 0 {
 		return ""

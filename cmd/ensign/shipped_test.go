@@ -234,22 +234,39 @@ func TestShippedLocationReviewedWithoutFlagRecordsAll(t *testing.T) {
 	}
 }
 
-func TestShippedRulesMissingFromBridgeAreReported(t *testing.T) {
+func TestShippedRulesUnreviewedAreListedAndProjectYAMLRulesAreNotCompared(t *testing.T) {
 	bridge := bridgeSettings + "rules:\n  - Keep the hull sealed.\n  - Log every burn.\n"
 	shipped := bridgeSettings + "rules:\n  - \"  Keep the hull sealed.  \"\n  - Log every burn.\n  - Log every burn.\n  - |-\n    Never vent\n    the cargo bay.\n"
 	w, _ := shippedWorld(t, bridge, shipped)
 	got := openShipped(t, w)
-	if want := `rule "Never vent\nthe cargo bay.": not in the bridge's copy`; !strings.Contains(got, want) {
-		t.Errorf("missing %q:\n%s", want, got)
+	for _, want := range []string{`rule "Never vent\nthe cargo bay.": shipped, not reviewed yet`, `rule "Keep the hull sealed.": shipped, not reviewed yet`, "projects/supernova/RULES.md"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q:\n%s", want, got)
+		}
 	}
-	if strings.Contains(got, "hull") || strings.Contains(got, "burn") {
-		t.Errorf("rules the bridge has should be quiet:\n%s", got)
+	if strings.Count(got, "Log every burn.") != 1 {
+		t.Errorf("a repeated rule is listed once:\n%s", got)
 	}
-	// A rule only the bridge has is quiet.
-	ws, _ := workspaceFor(w.bridge, "supernova", "auth-refactor")
-	write(t, filepath.Join(ws, ".starship/project.yaml"), bridgeSettings+"rules:\n  - Log every burn.\n")
+}
+
+func TestShippedRulesDriftAgainstTheReviewedRecord(t *testing.T) {
+	shipped := bridgeSettings + "rules:\n  - Keep the hull sealed.\n  - Log every burn.\n"
+	w, ws := shippedWorld(t, bridgeSettings, shipped)
+	if err := cmdProject([]string{"reviewed", "supernova/auth-refactor"}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
 	if got := openShipped(t, w); strings.Contains(got, "shipped") {
-		t.Errorf("a bridge-only rule should be quiet:\n%s", got)
+		t.Errorf("reviewed rules should be quiet:\n%s", got)
+	}
+	write(t, filepath.Join(ws, ".starship/project.yaml"), bridgeSettings+"rules:\n  - Log every burn.\n  - Never vent the cargo bay.\n")
+	got := openShipped(t, w)
+	for _, want := range []string{`rule "Never vent the cargo bay.": added since the last review`, `rule "Keep the hull sealed.": removed since the last review`, "RULES.md"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "burn") {
+		t.Errorf("an unchanged rule should be quiet:\n%s", got)
 	}
 }
 
@@ -260,10 +277,29 @@ func TestShippedMalformedRulesCannotCompare(t *testing.T) {
 	}
 }
 
+func TestShippedRulesOnlyDriftNamesRulesMd(t *testing.T) {
+	w, _ := shippedWorld(t, bridgeSettings, bridgeSettings+"rules:\n  - Keep the hull sealed.\n")
+	got := openShipped(t, w)
+	if !strings.Contains(got, "has rules that differ from projects/supernova/RULES.md") || strings.Contains(got, "differs from projects/supernova/project.yaml") {
+		t.Errorf("rules-only drift should name RULES.md:\n%s", got)
+	}
+}
+
+func TestShippedBridgeProjectYAMLRulesAreNotDecoded(t *testing.T) {
+	w, _ := shippedWorld(t, bridgeSettings+"rules: Never push to main.\n", strings.Replace(bridgeSettings, "./test.sh", "./other.sh", 1))
+	got := openShipped(t, w)
+	if strings.Contains(got, "can't compare") || !strings.Contains(got, "binding test: changed") {
+		t.Errorf("a scalar rules: in project.yaml must not hide drift:\n%s", got)
+	}
+	if !strings.Contains(got, "projects/supernova/project.yaml still has a rules: value") {
+		t.Errorf("a scalar rules: should be warned of:\n%s", got)
+	}
+}
+
 func TestShippedRulesReviewed(t *testing.T) {
 	shipped := bridgeSettings + "rules:\n  - Keep the hull sealed.\n"
 	w, ws := shippedWorld(t, bridgeSettings, shipped)
-	want := `rule "Keep the hull sealed.": not in the bridge's copy`
+	want := `rule "Keep the hull sealed.": shipped, not reviewed yet`
 	if got := openShipped(t, w); !strings.Contains(got, want) {
 		t.Fatalf("missing %q:\n%s", want, got)
 	}
@@ -280,14 +316,12 @@ func TestShippedRulesReviewed(t *testing.T) {
 	}
 	rec := filepath.Join(w.bridge, "projects/supernova/shipped-reviewed.yaml")
 	write(t, rec, "bindings:\n  build: { command: ./build.sh }\n")
-	if got := openShipped(t, w); !strings.Contains(got, want) {
+	if got := openShipped(t, w); !strings.Contains(got, `rule "Keep the hull sealed.": added since the last review`) {
 		t.Errorf("a record without rules reviews none:\n%s", got)
 	}
 }
 
 const rulesLocationsProject = `platforms: [linux]
-rules:
-  - Keep the hull sealed.
 locations:
   client:
     rules:
@@ -299,7 +333,7 @@ func TestShippedRulesPerLocation(t *testing.T) {
 	w := locationsWorld(t)
 	write(t, filepath.Join(w.bridge, "projects", "supernova", "project.yaml"), rulesLocationsProject)
 	task := locTask(t, w, "both", "client,server")
-	shipped := "rules:\n  - Keep the hull sealed.\n  - Log every burn.\n"
+	shipped := "rules:\n  - Log every burn.\n"
 	locShipped(t, w, "client", shipped)
 	locShipped(t, w, "server", shipped)
 	got := openLocShipped(t, w, task)
@@ -307,7 +341,7 @@ func TestShippedRulesPerLocation(t *testing.T) {
 		t.Errorf("the client's rule should be reported once, for server:\n%s", got)
 	}
 	if strings.Contains(got, "hull") || strings.Contains(got, "location client: the code's") || !strings.Contains(got, "--location server") {
-		t.Errorf("only server drifts, and the project's rule is quiet:\n%s", got)
+		t.Errorf("only server drifts:\n%s", got)
 	}
 	if err := cmdProject([]string{"reviewed", "supernova", "--location", "server"}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
@@ -641,14 +675,22 @@ func TestBindingsUnhashableMergeKeyIsRefused(t *testing.T) {
 }
 
 func TestRulesAliasesAreFollowed(t *testing.T) {
-	c, err := loadBindings(t, newWorld(t), "x-r: &r\n  - keep it small\nrules: *r\n")
+	rulesOfText := func(text string) (*Config, error) {
+		var l Layer
+		if err := yamlUnmarshal([]byte(text), &l); err != nil {
+			t.Fatal(err)
+		}
+		c := &Config{}
+		return c, c.addRules(&l.Rules, "project.yaml")
+	}
+	c, err := rulesOfText("x-r: &r\n  - keep it small\nrules: *r\n")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !slices.ContainsFunc(c.Rules, func(r Rule) bool { return r.Text == "keep it small" }) {
 		t.Errorf("rules: *r: %+v", c.Rules)
 	}
-	c, err = loadBindings(t, newWorld(t), "x-s: &s keep it kind\nx-n: &n ~\nrules:\n  - *s\n  - *n\n")
+	c, err = rulesOfText("x-s: &s keep it kind\nx-n: &n ~\nrules:\n  - *s\n  - *n\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -656,7 +698,7 @@ func TestRulesAliasesAreFollowed(t *testing.T) {
 	if i < 0 || !strings.Contains(c.Rules[i].Source, "project.yaml:5") {
 		t.Errorf("rules item alias: %+v", c.Rules)
 	}
-	if _, err = loadBindings(t, newWorld(t), "x-n: &n ~\nrules: *n\n"); err != nil {
+	if _, err = rulesOfText("x-n: &n ~\nrules: *n\n"); err != nil {
 		t.Errorf("rules aliased to null should load: %v", err)
 	}
 	path := filepath.Join(t.TempDir(), "project.yaml")
@@ -665,7 +707,7 @@ func TestRulesAliasesAreFollowed(t *testing.T) {
 	if err != nil || len(s.Rules) != 1 || s.Rules[0] != "keep it kind" {
 		t.Errorf("report rules: %v %v", s.Rules, err)
 	}
-	_, err = loadBindings(t, newWorld(t), "x-m: &m { a: b }\nrules:\n  - *m\n")
+	_, err = rulesOfText("x-m: &m { a: b }\nrules:\n  - *m\n")
 	if err == nil || !strings.Contains(err.Error(), "a rule must be a string") {
 		t.Errorf("alias to a mapping should be refused: %v", err)
 	}
@@ -979,5 +1021,30 @@ func TestShippedDocsOnlyAnotherPlatformsVariantIsNotFlagged(t *testing.T) {
 	}
 	if err := cmdProject([]string{"reviewed", "supernova/auth-refactor"}, &bytes.Buffer{}); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestShippedProjectNewRecordsOnlyRulesAsReviewed(t *testing.T) {
+	w := newWorld(t)
+	if err := os.Remove(filepath.Join(w.bridge, "projects/supernova/project.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	ws := t.TempDir()
+	write(t, filepath.Join(ws, ".starship/project.yaml"), "platforms: [linux]\nbindings:\n  build: { command: ./build.sh }\n  test: { command: ./test.sh }\nrules:\n  - Keep the hull sealed.\n")
+	if err := cmdProject([]string{"new", "supernova", "--workspace", ws}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := openShipped(t, w); strings.Contains(got, "shipped") {
+		t.Errorf("a fresh project should report no drift:\n%s", got)
+	}
+	file := filepath.Join(w.bridge, "projects/supernova/project.yaml")
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, file, strings.Replace(string(data), "./test.sh", "./other.sh", 1))
+	got := openShipped(t, w)
+	if !strings.Contains(got, "binding test: changed") || strings.Contains(got, "Keep the hull sealed.") {
+		t.Errorf("a binding edit should report and the reviewed rules stay quiet:\n%s", got)
 	}
 }

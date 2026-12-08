@@ -21,7 +21,7 @@ Nothing starts unagreed. **Reading needs no approval**; read only what the plan 
 3. On `go`, dispatch the lead as the hook says, then wait.
 
 - **Write the work item as a fragment, not a spec**: outcome and constraints; the lead finds the files. Verify code claims or ask them as questions.
-- **Update Goal and Scope before `ensign run`.** Fold in every decision, ruling and pertinent note unasked: only they reach the lead. `rules:` in settings reach every work item; Scope holds only task-specific ones.
+- **Update Goal and Scope before `ensign run`.** Fold in every decision, ruling and pertinent note unasked: only they reach the lead. Rules in `RULES.md` reach every agent; Scope holds only task-specific ones.
 - **Make the brief self-contained**: Goal and Scope state every fact they rely on; never point at bridge files (other tasks, task or settings files, `(task <name>)` labels) except design files. Say "a separate change" for what's out of scope.
 - **Size a work item for one cycle**: split unrelated behaviours into runs, settle open design first.
 
@@ -49,7 +49,7 @@ File what the user says that governs future work **that turn**:
 - `projects/<project>/project.md`: session instructions and context, printed by `task open`; after a compaction or clear read it first, or runs, `go` and Agent dispatches are refused; under 8000 bytes; run agents never see it (copy what they need into Scope). Only instructions to the session.
 - `RULES.md` (bridge root) and `projects/<project>/RULES.md`: optional rules for every agent, no size limit. Every Agent dispatch gets their contents, bridge first, and a run freezes them at its start. At session start, and at `task open` for the project's file, read each listed file first, or runs, `go` and Agent dispatches are refused. Only truly global rules.
 - `projects/<project>/design/`: the project's design, Markdown files each starting with a one-line summary. `task open` and every run's work item list them (paths and summaries, never contents). Move a project-wide decision made in a task into the matching design file. A task's or subtask's `design: [<file>.md]` frontmatter names its files, marked for review.
-- `project.yaml`: platforms, bindings, rules, pipelines, extensions only; comments reach nobody.
+- `project.yaml`: platforms, bindings, pipelines, extensions only (rules go in `RULES.md`; a top-level `rules:` is retired); comments reach nobody.
 - The task journal: one task's state and history.
 - A skill: facts about a technology.
 

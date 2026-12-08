@@ -37,7 +37,7 @@ type Snapshot struct {
 	Cross        map[string]Binding   `json:"cross,omitempty"`    // the cross-location bindings, when there are several sides
 	Dependencies []Dependency         `json:"dependencies,omitempty"`
 	WorkItem     string               `json:"work_item"`
-	Rules        []Rule               `json:"rules,omitempty"`         // the project rules WorkItem carries
+	Rules        []Rule               `json:"rules,omitempty"`         // the extension and location rules every dispatch in the run carries
 	BridgeRules  string               `json:"bridge_rules,omitempty"`  // the bridge's RULES.md, frozen at run start
 	ProjectRules string               `json:"project_rules,omitempty"` // the project's RULES.md, frozen at run start
 	Start        string               `json:"start,omitempty"`
@@ -1847,12 +1847,6 @@ func createRun(bridge string, o runOpts, queued bool, out io.Writer) (*Snapshot,
 		review = append(slices.Clone(review), pick.sub.Design...)
 	}
 	c.WorkItem += designSection(bridge, c.Project, review)
-	if len(c.Rules) > 0 {
-		c.WorkItem += "\n\n## Project rules\n\n"
-		for _, r := range c.Rules {
-			c.WorkItem += "- " + r.Text + "\n"
-		}
-	}
 	c.WorkItem += o.currentState
 	var auto []string
 	if pick != nil {
@@ -2307,6 +2301,9 @@ func printSummary(out io.Writer, c *Config, start string) {
 		for _, r := range c.Rules {
 			fmt.Fprintf(out, "  %s   from %s\n", r.Text, r.Source)
 		}
+	}
+	for _, w := range retiredRulesWarnings(c.Bridge, c.Project) {
+		fmt.Fprintf(out, "\nwarning: %s\n", w)
 	}
 }
 

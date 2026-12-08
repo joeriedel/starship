@@ -268,8 +268,17 @@ func TestShippedProjectSettings(t *testing.T) {
 	if got := c.Bindings["docs"].Paths; strings.Join(got, ",") != "README.md,SETUP.md,docs" {
 		t.Errorf("starship's docs paths: %v", got)
 	}
-	if len(c.Rules) != 1 || c.Rules[0].Text != "A README.md change needs no test pass." {
-		t.Errorf("starship's README rule: %+v", c.Rules)
+	if len(c.Rules) != 0 {
+		t.Errorf("a project's top-level rules are retired: %+v", c.Rules)
+	}
+	if got := readRules(projectRulesFile(b, "starship")); got != "- A README.md change needs no test pass." {
+		t.Errorf("starship's README rule belongs in RULES.md: %q", got)
+	}
+	if data, _ := os.ReadFile(filepath.Join(b, "projects", "starship", "project.yaml")); hasKey(data, "rules") {
+		t.Errorf("project.yaml should not keep the shipped rules:\n%s", data)
+	}
+	if !strings.Contains(out.String(), "RULES.md") {
+		t.Errorf("project new should say it wrote RULES.md: %s", out.String())
 	}
 
 	// A shipped file may not choose the workspace.
@@ -277,6 +286,44 @@ func TestShippedProjectSettings(t *testing.T) {
 	write(t, filepath.Join(ws, ".starship", "project.yaml"), "workspace: /elsewhere\n")
 	if err := cmdProject([]string{"new", "other", "--workspace", ws, "--platforms", "linux"}, &out); err == nil {
 		t.Fatal("a shipped workspace should be refused")
+	}
+}
+
+func TestProjectNewWritesShippedRulesToRulesMdAndNeverOverwrites(t *testing.T) {
+	b := newBridge(t)
+	shipped := "# supernova settings\nplatforms: [linux]\nrules:\n  - Keep the hull sealed.\n  # a note\n  - Log every burn.\n\n# the bindings\nbindings:\n  test: { command: ./test.sh }\nlocations: {}\n"
+	ws := t.TempDir()
+	write(t, filepath.Join(ws, ".starship", "project.yaml"), shipped)
+	var out bytes.Buffer
+	if err := cmdProject([]string{"new", "supernova", "--workspace", ws}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := readRules(projectRulesFile(b, "supernova")); got != "- Keep the hull sealed.\n- Log every burn." {
+		t.Errorf("RULES.md = %q", got)
+	}
+	data, _ := os.ReadFile(filepath.Join(b, "projects", "supernova", "project.yaml"))
+	if hasKey(data, "rules") || strings.Contains(string(data), "hull") || !strings.Contains(string(data), "# supernova settings") || !strings.Contains(string(data), "# the bindings\nbindings:") {
+		t.Errorf("project.yaml should lose only the rules key:\n%s", data)
+	}
+
+	if lines, _, err := shippedDrift(b, "supernova", ws, ""); err != nil || len(lines) != 0 {
+		t.Errorf("a fresh project should report no drift: %v %v", lines, err)
+	}
+
+	write(t, projectRulesFile(b, "other"), "Mine.\n")
+	write(t, filepath.Join(ws, ".starship", "project.yaml"), shipped)
+	out.Reset()
+	if err := cmdProject([]string{"new", "other", "--workspace", ws}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := readRules(projectRulesFile(b, "other")); got != "Mine." {
+		t.Errorf("an existing RULES.md must be left alone: %q", got)
+	}
+	if !strings.Contains(out.String(), "- Keep the hull sealed.\n- Log every burn.\n") {
+		t.Errorf("the unwritten rules should be printed:\n%s", out.String())
+	}
+	if _, err := os.Stat(reviewedFile(b, "other")); err == nil {
+		t.Errorf("rules that were only printed are not reviewed")
 	}
 }
 

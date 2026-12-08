@@ -67,6 +67,8 @@ func readSettingsAs(path string, check bool) (s shippedSettings, ok bool, err er
 		if err := checkKeys(path, data, projectKeys); err != nil {
 			return s, true, err
 		}
+		// The bridge's own top-level rules are retired and never read, so a malformed value must not stop the comparison.
+		raw.Rules = yaml.Node{}
 	}
 	s, err = decodeSettings(path, raw, check)
 	return s, true, err
@@ -298,7 +300,7 @@ func docsProblemsOf(n *yaml.Node) []string {
 	return nil
 }
 
-// effectiveSettings is what the bridge holds for a location: the project's settings with the location's bindings laid over the project's, as sideBindings does at run time (the location's layer comes after the project's, so it wins), and the location's rules added to the project's.
+// effectiveSettings is what the bridge holds for a location: the project's settings with the location's bindings laid over the project's, as sideBindings does at run time (the location's layer comes after the project's, so it wins), and the location's rules standing in for the rules (the project's own top-level rules are not read).
 func effectiveSettings(bridge, project, location string) (shippedSettings, error) {
 	file := filepath.Join(bridge, "projects", project, "project.yaml")
 	mine, _, err := readSettings(file)
@@ -334,11 +336,7 @@ func effectiveSettings(bridge, project, location string) (shippedSettings, error
 		merged[k] = v
 	}
 	mine.Bindings = merged
-	for _, r := range locRules {
-		if !containsName(mine.Rules, r) {
-			mine.Rules = append(mine.Rules, r)
-		}
-	}
+	mine.Rules = locRules
 	return mine, nil
 }
 
@@ -399,12 +397,51 @@ func shippedDrift(bridge, project, ws, location string) ([]string, bool, error) 
 			lines = append(lines, fmt.Sprintf("extension %s: not in the bridge's copy", u))
 		}
 	}
-	for _, r := range shipped.Rules {
-		if !containsName(mine.Rules, r) && !containsName(reviewed.Rules, r) {
-			lines = append(lines, fmt.Sprintf("rule %q: not in the bridge's copy", r))
+	if location != "" {
+		for _, r := range shipped.Rules {
+			if !containsName(mine.Rules, r) && !containsName(reviewed.Rules, r) {
+				lines = append(lines, fmt.Sprintf("rule %q: not in the bridge's copy", r))
+			}
 		}
+	} else {
+		lines = append(lines, rulesDrift(bridge, project, shipped.Rules, reviewed.Rules)...)
 	}
 	return lines, len(shipped.docsProblems) > 0, nil
+}
+
+// rulesDrift compares the code's shipped top-level rules with the ones recorded as reviewed; the bridge's rules live in RULES.md, so nothing is compared with project.yaml. With no reviewed record every shipped rule is listed as not reviewed yet.
+func rulesDrift(bridge, project string, shipped, reviewed []string) []string {
+	var lines []string
+	if _, err := os.Stat(reviewedFile(bridge, project)); err != nil {
+		for _, r := range shipped {
+			lines = append(lines, fmt.Sprintf("rule %q: shipped, not reviewed yet", r))
+		}
+	} else {
+		for _, r := range shipped {
+			if !containsName(reviewed, r) {
+				lines = append(lines, fmt.Sprintf("rule %q: added since the last review", r))
+			}
+		}
+		for _, r := range reviewed {
+			if !containsName(shipped, r) {
+				lines = append(lines, fmt.Sprintf("rule %q: removed since the last review", r))
+			}
+		}
+	}
+	if len(lines) > 0 {
+		lines = append(lines, fmt.Sprintf("the project's rules live in projects/%s/RULES.md: update it to match", project))
+	}
+	return lines
+}
+
+// onlyRulesDrift reports whether every line is one rulesDrift wrote.
+func onlyRulesDrift(lines []string) bool {
+	for _, l := range lines {
+		if !strings.HasPrefix(l, "rule ") && !strings.HasPrefix(l, "the project's rules live in ") {
+			return false
+		}
+	}
+	return true
 }
 
 // printShippedDrift is the part of `task open` that reports shipped-settings drift; it never fails.
@@ -423,6 +460,8 @@ func printShippedDrift(bridge, project, ws, location string, out io.Writer) {
 	}
 	if location != "" {
 		fmt.Fprintf(out, "shipped    location %s: the code's %s differs from the bridge's settings for location %s in projects/%s/project.yaml:\n", location, shippedProjectFile, location, project)
+	} else if onlyRulesDrift(lines) {
+		fmt.Fprintf(out, "shipped    the code's %s has rules that differ from projects/%s/RULES.md and the reviewed record projects/%s/shipped-reviewed.yaml:\n", shippedProjectFile, project, project)
 	} else {
 		fmt.Fprintf(out, "shipped    the code's %s differs from projects/%s/project.yaml:\n", shippedProjectFile, project)
 	}

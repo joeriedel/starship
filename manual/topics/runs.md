@@ -4,7 +4,7 @@
 
 ## Rules files
 
-A run freezes the bridge's `RULES.md` and its project's `RULES.md` at its start (a retry keeps the original's), and every dispatch in the run, the lead's, each stage's and free roles', gets them under `## Rules for every agent`. See `ensign help project`.
+A run freezes the bridge's `RULES.md` and its project's `RULES.md` at its start (a retry keeps the original's), and every dispatch in the run, the lead's, each stage's and free roles', gets them under `## Rules for every agent`, followed by the run's extension and location `rules:` with their sources. See `ensign help project`.
 
 ## Agents left running
 

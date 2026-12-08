@@ -879,7 +879,12 @@ func cmdProject(args []string, out io.Writer) error {
 	if noCode {
 		content = noCodeProjectContent(name, platforms)
 	}
+	var shippedRules []string
 	if shipped != "" {
+		var rerr error
+		if shipped, shippedRules, rerr = splitShippedRules(shipped); rerr != nil {
+			return fmt.Errorf("%s in %s: %v", shippedProjectFile, dir, rerr)
+		}
 		content = fmt.Sprintf(projectHeader, name) + "\n# From the code's own " + shippedProjectFile + ":\n\n" + shipped
 		if !strings.HasSuffix(content, "\n") {
 			content += "\n"
@@ -902,10 +907,79 @@ func cmdProject(args []string, out io.Writer) error {
 	}
 	if shipped != "" {
 		fmt.Fprintf(out, "created %s from the code's own %s; confirm its bindings with the user\n", relTo(bridge, p), shippedProjectFile)
+		if len(shippedRules) > 0 {
+			if writeShippedRules(bridge, name, shippedRules, out) {
+				recordReviewed(bridge, name, dir, out)
+			}
+		}
 		return nil
 	}
 	fmt.Fprintf(out, "created %s; define its bindings before starting a run\n", relTo(bridge, p))
 	return nil
+}
+
+// splitShippedRules returns the shipped file's text without its top-level rules: key and the rules it lists. Comments stay; those just above the next key are left with that key.
+func splitShippedRules(text string) (string, []string, error) {
+	var doc yaml.Node
+	if err := yamlUnmarshal([]byte(text), &doc); err != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		return text, nil, err
+	}
+	m := doc.Content[0]
+	lines := strings.SplitAfter(text, "\n")
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value != "rules" {
+			continue
+		}
+		rules, err := rulesOf(shippedProjectFile, m.Content[i+1])
+		if err != nil {
+			return text, nil, err
+		}
+		start, end := m.Content[i].Line-1, len(lines)
+		if i+2 < len(m.Content) {
+			end = m.Content[i+2].Line - 1
+		}
+		for end > start+1 && (strings.TrimSpace(lines[end-1]) == "" || strings.HasPrefix(strings.TrimSpace(lines[end-1]), "#")) {
+			end--
+		}
+		return strings.Join(append(lines[:start:start], lines[end:]...), ""), rules, nil
+	}
+	return text, nil, nil
+}
+
+// writeShippedRules writes the code's shipped rules into the project's RULES.md as a bullet list. An existing RULES.md is never touched: the rules it did not get are printed instead.
+func writeShippedRules(bridge, project string, rules []string, out io.Writer) bool {
+	var b strings.Builder
+	for _, r := range rules {
+		b.WriteString("- " + r + "\n")
+	}
+	file := projectRulesFile(bridge, project)
+	if _, err := os.Stat(file); err == nil {
+		fmt.Fprintf(out, "projects/%s/RULES.md already exists and was left as it is; add the code's shipped rules to it if you want them:\n%s", project, b.String())
+		return false
+	}
+	if err := writeFile(file, b.String()); err != nil {
+		fmt.Fprintf(out, "could not write projects/%s/RULES.md (%v); add the code's shipped rules to it:\n%s", project, err, b.String())
+		return false
+	}
+	fmt.Fprintf(out, "wrote the code's shipped rules to projects/%s/RULES.md; commit it\n", project)
+	return true
+}
+
+// recordReviewed records the code's shipped rules as reviewed, in the record `ensign project reviewed` writes, so a fresh project reports no rules drift for what was just copied. Bindings, pipelines and use are left unrecorded: they were not handled here. A shipped file a run would refuse is left unrecorded.
+func recordReviewed(bridge, project, dir string, out io.Writer) {
+	shipped, ok, err := readSettings(filepath.Join(dir, filepath.FromSlash(shippedProjectFile)))
+	if err != nil || !ok || len(shipped.docsProblems) > 0 {
+		return
+	}
+	data, err := yaml.Marshal(settingsRecord(shippedSettings{Rules: shipped.Rules}))
+	if err != nil {
+		return
+	}
+	if err := writeFile(reviewedFile(bridge, project), reviewedHeader+string(data)); err != nil {
+		fmt.Fprintf(out, "could not record the shipped rules as reviewed (%v); run `ensign project reviewed %s`\n", err, project)
+		return
+	}
+	fmt.Fprintf(out, "recorded the shipped rules as reviewed in projects/%s/shipped-reviewed.yaml; commit it\n", project)
 }
 
 // newLocationsProject writes a project that declares code locations in place of a workspace; each location's folder is recorded afterwards, per machine.
@@ -1308,6 +1382,9 @@ func openTask(bridge, task, taskDir string, out io.Writer) error {
 	fmt.Fprint(out, designListing(bridge, project, review))
 	if w := projectNotesWarning(bridge, project); w != "" {
 		fmt.Fprintf(out, "\nnotes      %s\n", w)
+	}
+	for _, w := range retiredRulesWarnings(bridge, project) {
+		fmt.Fprintf(out, "\nrules      %s\n", w)
 	}
 	notes, err := projectNotes(bridge, project)
 	if err != nil {

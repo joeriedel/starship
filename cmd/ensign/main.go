@@ -481,7 +481,8 @@ func cmdHook(event string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		var rewrite any
 		if event == "PreToolUse" && (in.ToolName == "Agent" || in.ToolName == "Task") {
-			rewrite = rulesUpdate(&in, rulesSection(liveRules(bridge, in.SessionID)))
+			bridgeRules, projectRules := liveRules(bridge, in.SessionID)
+			rewrite = rulesUpdate(&in, rulesSection(bridgeRules, projectRules, nil))
 		}
 		if event == "PreToolUse" && in.AgentID != "" {
 			found, unread, listFailed := stageRoleAnywhere(bridge, role)
