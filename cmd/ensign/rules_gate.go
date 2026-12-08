@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/gofrs/flock"
 )
 
 // bridgeRulesFile is the absolute path of the bridge's RULES.md.
@@ -107,6 +109,21 @@ func readRulesGate(bridge, session string) []string {
 	return files
 }
 
+// lockRulesGate takes the session's lock, which makes a read-modify-write of its gate safe against the hooks of parallel tool calls, each its own process. The returned func releases it. A lock that can't be taken is reported and the change goes ahead unlocked.
+func lockRulesGate(bridge, session string) func() {
+	f := sessionFile(bridge, session)
+	if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+		fmt.Fprintln(os.Stderr, "starship:", err)
+		return func() {}
+	}
+	l := flock.New(f + ".lock")
+	if err := l.Lock(); err != nil {
+		fmt.Fprintln(os.Stderr, "starship:", err)
+		return func() {}
+	}
+	return func() { l.Unlock() }
+}
+
 // writeRulesGate records the unread files, and removes the gate when there are none.
 func writeRulesGate(bridge, session string, files []string) {
 	path := rulesGatePath(bridge, session)
@@ -145,6 +162,7 @@ func clearRulesGateOnRead(bridge string, in *HookInput) {
 	if in.AgentID != "" || in.SessionID == "" {
 		return
 	}
+	defer lockRulesGate(bridge, in.SessionID)()
 	files := readRulesGate(bridge, in.SessionID)
 	if len(files) == 0 {
 		return
@@ -167,6 +185,7 @@ func addRulesGate(bridge, session, project string) string {
 	if session == "" || readRules(file) == "" {
 		return ""
 	}
+	defer lockRulesGate(bridge, session)()
 	files := readRulesGate(bridge, session)
 	for _, f := range files {
 		if f == file {
@@ -191,7 +210,9 @@ func rulesReadLine(bridge, session, task string) string {
 			files = append(files, f)
 		}
 	}
+	unlock := lockRulesGate(bridge, session)
 	writeRulesGate(bridge, session, files)
+	unlock()
 	if len(files) == 0 {
 		return ""
 	}

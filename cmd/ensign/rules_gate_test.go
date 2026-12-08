@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -290,5 +291,27 @@ func TestTaskOpenAddsTheProjectRulesToTheGate(t *testing.T) {
 	}
 	if got := readRulesGate(w.bridge, w.sid); len(got) != 1 || got[0] != file {
 		t.Errorf("gate = %v", got)
+	}
+}
+
+func TestConcurrentRulesGateClearsLeaveTheGateEmpty(t *testing.T) {
+	w := linkedWorld(t)
+	w.writeRules(bridgeRulesText, projectRulesText)
+	bridgeFile, _ := filepath.Abs(filepath.Join(w.bridge, "RULES.md"))
+	projectFile, _ := filepath.Abs(filepath.Join(w.bridge, "projects/supernova/RULES.md"))
+	for i := 0; i < 50; i++ {
+		writeRulesGate(w.bridge, w.sid, []string{bridgeFile, projectFile})
+		var wg sync.WaitGroup
+		for _, f := range []string{bridgeFile, projectFile} {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				clearRulesGateOnRead(w.bridge, &HookInput{SessionID: w.sid, ToolInput: map[string]any{"file_path": f}})
+			}()
+		}
+		wg.Wait()
+		if got := readRulesGate(w.bridge, w.sid); len(got) != 0 {
+			t.Fatalf("iteration %d: the gate still holds %v", i, got)
+		}
 	}
 }
