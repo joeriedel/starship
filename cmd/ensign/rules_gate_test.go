@@ -71,16 +71,16 @@ func (w *world) dispatch(caller, callerType, role string) (res map[string]any, p
 	return res, prompt, true
 }
 
-func (w *world) spawnLead() string {
+func (w *world) spawnLead() (id, prompt string) {
 	w.t.Helper()
 	_, prompt, ok := w.dispatch("", "", "orchestrator")
 	if !ok {
 		w.t.Fatal("the lead was refused")
 	}
 	w.agents++
-	id := fmt.Sprintf("agent%02d", w.agents)
+	id = fmt.Sprintf("agent%02d", w.agents)
 	write(w.t, agentTranscript(w.session, id), `{"type":"user","message":{"role":"user","content":`+jsonString(prompt)+"}}\n")
-	return id
+	return id, prompt
 }
 
 func jsonString(s string) string {
@@ -151,8 +151,8 @@ func TestRunDispatchesGetTheSnapshotNotTheLiveFiles(t *testing.T) {
 	w := linkedWorld(t)
 	w.writeRules(bridgeRulesText, projectRulesText)
 	w.openSupernovaTask()
-	w.run("supernova/auth-refactor")
 	w.readRulesFiles()
+	w.run("supernova/auth-refactor")
 	r, err := openSessionRun(w.bridge, w.sid)
 	if err != nil || r == nil {
 		t.Fatalf("no run: %v", err)
@@ -165,16 +165,12 @@ func TestRunDispatchesGetTheSnapshotNotTheLiveFiles(t *testing.T) {
 	w.approve()
 	w.writeRules("Bridge rule: changed after the start.", "Project rule: changed after the start.")
 
-	_, prompt, ok := w.dispatch("", "", "orchestrator")
-	if !ok {
-		t.Fatal("the lead was refused")
-	}
+	lead, prompt := w.spawnLead()
 	wantRulesInOrder(t, "lead", prompt, true)
 	if strings.Contains(prompt, "changed after the start") {
 		t.Errorf("the lead got the live files:\n%s", prompt)
 	}
-	lead := w.spawnLead()
-	_, prompt, ok = w.dispatch(lead, "orchestrator", "coder")
+	_, prompt, ok := w.dispatch(lead, "orchestrator", "coder")
 	if !ok {
 		t.Fatal("the coder was refused")
 	}
