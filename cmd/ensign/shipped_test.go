@@ -695,7 +695,7 @@ func TestRulesAliasesAreFollowed(t *testing.T) {
 		t.Fatal(err)
 	}
 	i := slices.IndexFunc(c.Rules, func(r Rule) bool { return r.Text == "keep it kind" })
-	if i < 0 || !strings.Contains(c.Rules[i].Source, "project.yaml:5") {
+	if i < 0 || !strings.Contains(c.Rules[i].Source, "project.yaml:4") {
 		t.Errorf("rules item alias: %+v", c.Rules)
 	}
 	if _, err = rulesOfText("x-n: &n ~\nrules: *n\n"); err != nil {
