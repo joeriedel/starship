@@ -127,9 +127,6 @@ bindings:
   build: { command: "./build.sh --fast" }
   test:  { command: "./test.sh" }
 
-rules:                                   # standing rules, added to every work item
-  - Never touch the vault.
-
 pipelines:
   coding:
     ops:
@@ -140,9 +137,9 @@ events:
   stage.after:test: [{ observe: scripts/post-summary.sh }]
 ```
 
-`rules:` is a list of strings in `bridge.yaml`, an extension, a project or a location. Together, without duplicates, they are appended to every work item under `## Project rules`, and the run summary shows each rule with where it came from. A task's own frontmatter `rules:` is ignored; put task-specific rules in the task's Scope.
+Standing rules for every agent live in Markdown files with no size limit: `RULES.md` at the bridge root and `projects/supernova/RULES.md` for a project, which applies after the bridge's. A file that is missing or only whitespace counts as absent. A top-level `rules:` in `bridge.yaml` or `project.yaml` is no longer read; `task open` and the run summary warn (never fail) while one is still there, naming the file to move the rules into. `ensign project new` writes a shipped `.starship/project.yaml`'s top-level rules into the new `RULES.md` as one bullet per rule, and leaves `RULES.md` alone if it exists, printing the rules instead.
 
-Separately, two optional Markdown files hold rules for every agent, with no size limit: `RULES.md` at the bridge root and `projects/supernova/RULES.md` for a project, which applies after the bridge's. A file that is missing or only whitespace counts as absent, and with neither nothing changes. Every Agent or Task dispatch, from the session or a run's lead, stage or free role, gets a `## Rules for every agent` section holding the bridge's rules, then the project's. At every session start the session is told to Read each existing file (`task open` adds the project's), and runs, `go` and Agent are refused until it has. A run freezes both files' contents when it starts and a retry keeps the original run's. These are separate from the `rules:` lists above, which still reach work items under `## Project rules`.
+`rules:` lists remain for extensions and for `locations.<name>.rules`. Every Agent or Task dispatch gets a `## Rules for every agent` section holding the bridge's `RULES.md`, then the project's, then, inside a run, the run's list rules, each with where it came from; work items no longer carry a `## Project rules` section. A task's own frontmatter `rules:` is ignored; put task-specific rules in the task's Scope. At every session start the session is told to Read each existing file (`task open` adds the project's), and runs, `go` and Agent are refused until it has. A run freezes the files and the merged list rules when it starts and a retry keeps the original run's.
 
 `task.close` fires when the session runs `ensign task close <project>/<task>`, for a task with or without code, and not inside a run. Its `require` handlers run first, in order, in the bridge root with `STARSHIP_BRIDGE`, `STARSHIP_PROJECT` and `STARSHIP_TASK` set; one that fails stops the close with nothing written, so it can be retried, and so does a handler that names none or more than one of `require`, `observe` and `augment`. Then the task is marked closed (`status: closed` in its frontmatter; a second close does nothing) and the `observe` handlers run, where a failure only warns, as does a failure to journal the close. `@binding` commands, `ensign …` handlers and generated `@name` augments are refused, since there is no run. To ask the session a question, use an `augment` file or a handler that prints the question: their text is shown after `Closed` and the session must deal with it in the same turn.
 
