@@ -1898,8 +1898,9 @@ func startRuns(bridge, session string, st *seqStep) (texts []string, busy, failu
 		var dirty *dirtyFolderError
 		var lockBusy *lockBusyError
 		var gated *notesGateError
+		var rgated *rulesGateError
 		switch {
-		case errors.As(err, &b) || errors.As(err, &dirty) || errors.As(err, &lockBusy) || errors.As(err, &gated):
+		case errors.As(err, &b) || errors.As(err, &dirty) || errors.As(err, &lockBusy) || errors.As(err, &gated) || errors.As(err, &rgated):
 			ru.Reason = "waiting: " + err.Error()
 			if busy == nil {
 				busy = err
@@ -1923,7 +1924,7 @@ func startRuns(bridge, session string, st *seqStep) (texts []string, busy, failu
 
 // startRun approves a queued run and binds it to the session. It returns what the session does next, the same text go gives a plain run.
 func startRun(bridge, session, task, run string) (string, error) {
-	if err := notesGateRefusal(bridge, session); err != nil {
+	if err := gateRefusal(bridge, session); err != nil {
 		return "", err
 	}
 	if data, err := os.ReadFile(sessionFile(bridge, session) + ".pin"); err == nil {
@@ -2164,7 +2165,7 @@ func approveSequence(bridge, session string) (text string, ok bool, err error) {
 		if seq == nil {
 			return nil
 		}
-		if gerr := notesGateRefusal(bridge, session); gerr != nil {
+		if gerr := gateRefusal(bridge, session); gerr != nil {
 			text, ok = "go was not taken, nothing was approved: "+gerr.Error(), true
 			return nil
 		}
@@ -2222,6 +2223,10 @@ func waitingText(st *seqStep, gate error) string {
 	if st.Kind == "run" && errors.As(gate, &gated) {
 		return strings.Join(lines, "\n") + "\nIt starts once this session has read " + gated.file + " with the Read tool; ending the turn without reading it leaves the step pending."
 	}
+	var rgated *rulesGateError
+	if st.Kind == "run" && errors.As(gate, &rgated) {
+		return strings.Join(lines, "\n") + "\nIt starts once this session has read " + strings.Join(rgated.files, " and ") + " with the Read tool; ending the turn without reading them leaves the step pending."
+	}
 	return strings.Join(lines, "\n") + "\nIt starts by itself once the folder is free (for a dirty folder: once the named paths are committed, stashed or discarded); this turn is held only a few times for it."
 }
 
@@ -2273,7 +2278,7 @@ func sequenceStop(bridge string, in *HookInput) any {
 					blocks = &st.WaitBlocks
 				}
 				if waitable {
-					todo = strings.TrimSpace(todo + "\n\n" + waitingText(st, notesGateRefusal(bridge, in.SessionID)))
+					todo = strings.TrimSpace(todo + "\n\n" + waitingText(st, gateRefusal(bridge, in.SessionID)))
 				}
 				if todo == "" || *blocks >= seqStopBudget {
 					continue
@@ -3183,7 +3188,7 @@ const currentStateHeading = "## Current state"
 
 // retryRun queues a new run for a failed one, with the diagnosis in its work item.
 func retryRun(bridge string, old *RunFiles, diagnosis, left string, out io.Writer) (*Snapshot, error) {
-	o := runOpts{start: old.Snap.Start, staleOK: old.State.StaleOK, retryOf: old.State.Run, retryBase: old.State.Base, location: old.Snap.Location, subtask: old.Snap.Subtask, rebuild: old.State.Rebuild, document: old.State.Document, rules: old.Snap.Rules,
+	o := runOpts{start: old.Snap.Start, staleOK: old.State.StaleOK, retryOf: old.State.Run, retryBase: old.State.Base, location: old.Snap.Location, subtask: old.Snap.Subtask, rebuild: old.State.Rebuild, document: old.State.Document, rules: old.Snap.Rules, bridgeRules: old.Snap.BridgeRules, projectRules: old.Snap.ProjectRules,
 		currentState: "\n\n" + currentStateHeading + "\n\nThis is a retry. The workspace holds the previous attempt's work, uncommitted changes included; build on it.\n\nWhy the previous attempt failed: " + diagnosis + "\n\nWhat is left: " + left + "\n"}
 	if old.Snap.Narrowed {
 		o.sides = sideNames(old.Snap.Sides)
@@ -3241,7 +3246,7 @@ func checkAddable(bridge, session, name string) error {
 	if err := movedRefusal(bridge, session); err != nil {
 		return err
 	}
-	if err := notesGateRefusal(bridge, session); err != nil {
+	if err := gateRefusal(bridge, session); err != nil {
 		return err
 	}
 	if err := writesPendingRefusal(bridge, session); err != nil {
@@ -3275,7 +3280,7 @@ func seqAdd(bridge, session string, out io.Writer, name string, st *seqStep) err
 		if err := movedRefusal(bridge, session); err != nil {
 			return err
 		}
-		if err := notesGateRefusal(bridge, session); err != nil {
+		if err := gateRefusal(bridge, session); err != nil {
 			return err
 		}
 		if name != "" && sf.openSeq() != nil {

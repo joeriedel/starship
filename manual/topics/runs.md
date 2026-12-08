@@ -2,6 +2,10 @@
 
 `bridge.yaml` `keep-runs` (default 500) is how many finished runs the bridge keeps in all. SessionStart deletes older finished runs beyond it, 50 delete attempts at most per start, shared with folders that have `pipeline.json` and no `state.json`, which are deleted first once 5 minutes old and don't count toward `keep-runs`; `ensign gc [<keep>]` does it now. Finished runs lose their `scratch/` contents; `reports/evidence/`, where run agents leave evidence that must outlive the run, stays. Finished runs with a bad pipeline.json are deleted the same way beyond `keep-runs`, and a run ended by `ensign run clear` is held while a `.tested` marker needs it. Pending, running and ask-user runs are never deleted.
 
+## Rules files
+
+A run freezes the bridge's `RULES.md` and its project's `RULES.md` at its start (a retry keeps the original's), and every dispatch in the run, the lead's, each stage's and free roles', gets them under `## Rules for every agent`. See `ensign help project`.
+
 ## Agents left running
 
 When a run ends, ensign lists the agent ids of its dispatches that may still be running: in `run finish`'s output to the lead, in `run stop`'s output (the lead included), and, once per agent id, as a Stop block to this session. The session's Stop block lists the lead only after its turn ended without a handback, since until then it may still be wrapping up. When a notice lists agent ids, stop each with TaskStop in that same turn, then end the turn.

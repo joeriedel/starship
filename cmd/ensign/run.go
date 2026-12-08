@@ -37,7 +37,9 @@ type Snapshot struct {
 	Cross        map[string]Binding   `json:"cross,omitempty"`    // the cross-location bindings, when there are several sides
 	Dependencies []Dependency         `json:"dependencies,omitempty"`
 	WorkItem     string               `json:"work_item"`
-	Rules        []Rule               `json:"rules,omitempty"` // the project rules WorkItem carries
+	Rules        []Rule               `json:"rules,omitempty"`         // the project rules WorkItem carries
+	BridgeRules  string               `json:"bridge_rules,omitempty"`  // the bridge's RULES.md, frozen at run start
+	ProjectRules string               `json:"project_rules,omitempty"` // the project's RULES.md, frozen at run start
 	Start        string               `json:"start,omitempty"`
 	Pipeline     *Pipeline            `json:"pipeline"`
 	Bindings     map[string]Binding   `json:"bindings"`
@@ -1245,6 +1247,8 @@ type runOpts struct {
 	// A retry inside a sequence: the failed run's id and base, its rules (kept as frozen), and the "## Current state" section that ends the new work item.
 	retryOf, retryBase, currentState string
 	rules                            []Rule
+	// A retry keeps the rules files' contents the failed run froze.
+	bridgeRules, projectRules string
 }
 
 // parseRunArgs reads the flags shared by `ensign run` and `ensign sequence run`; cmd names the command in the usage line.
@@ -1945,7 +1949,7 @@ func createRun(bridge string, o runOpts, queued bool, out io.Writer) (*Snapshot,
 		if err := movedRefusal(bridge, session); err != nil {
 			return nil, err
 		}
-		if err := notesGateRefusal(bridge, session); err != nil {
+		if err := gateRefusal(bridge, session); err != nil {
 			return nil, err
 		}
 	}
@@ -2017,6 +2021,13 @@ func createRun(bridge string, o runOpts, queued bool, out io.Writer) (*Snapshot,
 	if err != nil {
 		return nil, err
 	}
+	bridgeRules, projectRules := o.bridgeRules, o.projectRules
+	if o.retryOf == "" {
+		bridgeRules = readRules(bridgeRulesFile(bridge))
+		if c.Project != "" {
+			projectRules = readRules(projectRulesFile(bridge, c.Project))
+		}
+	}
 	snap := &Snapshot{
 		Run:           id,
 		Task:          c.Task,
@@ -2031,6 +2042,8 @@ func createRun(bridge string, o runOpts, queued bool, out io.Writer) (*Snapshot,
 		Dependencies:  c.Dependencies,
 		WorkItem:      c.WorkItem,
 		Rules:         c.Rules,
+		BridgeRules:   bridgeRules,
+		ProjectRules:  projectRules,
 		Start:         start,
 		Pipeline:      c.Pipeline,
 		Bindings:      c.Bindings,

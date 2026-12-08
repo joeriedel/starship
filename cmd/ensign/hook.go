@@ -216,14 +216,16 @@ func hookPreToolUse(in *HookInput, r *RunFiles) (any, error) {
 	}
 	role, _ := in.ToolInput["subagent_type"].(string)
 	m := &machine{snap: r.Snap, st: r.State}
+	// A dispatch that is not a stage still carries the run's rules.
+	rules := rulesUpdate(in, rulesSection(r.Snap.BridgeRules, r.Snap.ProjectRules))
 	for _, fr := range r.Snap.Pipeline.FreeRoles {
 		if role == fr {
-			return nil, nil
+			return rules, nil
 		}
 	}
 
 	if in.AgentID == "" && !r.Snap.Pipeline.hasStageRole(role) {
-		return nil, nil
+		return rules, nil
 	}
 
 	scope := ""
@@ -238,7 +240,7 @@ func hookPreToolUse(in *HookInput, r *RunFiles) (any, error) {
 				caller.Role, strings.Join(r.Snap.Pipeline.FreeRoles, ", "))), nil
 		}
 		if !r.Snap.Pipeline.hasStageRole(role) {
-			return nil, nil
+			return rules, nil
 		}
 		scope = caller.Stage
 	}
@@ -1301,6 +1303,7 @@ func leadPrompt(r *RunFiles, d *Dispatch, s *Stage, original string, extra []str
 	}
 	b.WriteString(workspaceSection(r))
 	b.WriteString(platformsLine(r))
+	b.WriteString(rulesSection(r.Snap.BridgeRules, r.Snap.ProjectRules))
 	b.WriteString("\n## Work item\n\n" + original + "\n")
 	return b.String()
 }
@@ -1342,6 +1345,7 @@ func stagePrompt(r *RunFiles, d *Dispatch, s *Stage, original string, extra []st
 		b.WriteString(platformsLine(r))
 		b.WriteString(reviewChangeLine(r, d))
 	}
+	b.WriteString(rulesSection(r.Snap.BridgeRules, r.Snap.ProjectRules))
 	b.WriteString("\n## Your brief\n\n" + original + "\n\n## Report\n\n" + reportInstructions(s) + "\n")
 	if len(r.Snap.KnownSkills) > 0 && !privateStage(s) {
 		b.WriteString("\nIf you had to establish a fact about a technology itself — true on any project using it, not just this one — " +

@@ -295,7 +295,9 @@ func worstCaseAllowance(manual string) int {
 	version := "supernova" + strings.Repeat("v", 11)
 	project := "supernova" + strings.Repeat("p", 21)
 	head := readyHeading(version, bridge) + "\n" + manual
-	return sessionLinesAllowance(head, contextChars(notesReadText(filepath.Join(bridge, "projects", project, "project.md"), filepath.Join(bridge, "projects", project, "design"))))
+	notes := notesReadText(filepath.Join(bridge, "projects", project, "project.md"), filepath.Join(bridge, "projects", project, "design"))
+	rules := rulesReadText([]string{filepath.Join(bridge, "RULES.md"), filepath.Join(bridge, "projects", project, "RULES.md")})
+	return sessionLinesAllowance(head, contextChars(notes+rules))
 }
 
 func TestManualLeavesRoomForSessionLines(t *testing.T) {

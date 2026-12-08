@@ -1322,6 +1322,9 @@ func openTask(bridge, task, taskDir string, out io.Writer) error {
 			fmt.Fprintf(out, "\nthe task was not recorded on session %s because the session moved to session %s; open it from the current session\n", sid, to)
 		} else {
 			writeFile(sessionFile(bridge, sid)+".task", task+"\n")
+			if f := addRulesGate(bridge, sid, project); f != "" {
+				fmt.Fprint(out, rulesReadText([]string{f}))
+			}
 		}
 	}
 	return nil

@@ -370,6 +370,7 @@ func cmdHook(event string, stdin io.Reader, stdout, stderr io.Writer) int {
 		if in.ToolName == "Read" || in.ToolName == "Grep" {
 			if in.ToolName == "Read" {
 				clearNotesGateOnRead(bridge, &in)
+				clearRulesGateOnRead(bridge, &in)
 			}
 			if d := readGuard(bridge, &in, runtime.GOOS); d != nil {
 				json.NewEncoder(stdout).Encode(d)
@@ -390,7 +391,7 @@ func cmdHook(event string, stdin io.Reader, stdout, stderr io.Writer) int {
 				return 0
 			}
 			if in.AgentID == "" {
-				if err := notesGateRefusal(bridge, in.SessionID); err != nil {
+				if err := gateRefusal(bridge, in.SessionID); err != nil {
 					json.NewEncoder(stdout).Encode(denial(err.Error()))
 					return 0
 				}
@@ -478,6 +479,10 @@ func cmdHook(event string, stdin io.Reader, stdout, stderr io.Writer) int {
 				return 0
 			}
 		}
+		var rewrite any
+		if event == "PreToolUse" && (in.ToolName == "Agent" || in.ToolName == "Task") {
+			rewrite = rulesUpdate(&in, rulesSection(liveRules(bridge, in.SessionID)))
+		}
 		if event == "PreToolUse" && in.AgentID != "" {
 			found, unread, listFailed := stageRoleAnywhere(bridge, role)
 			reason := "starship: this agent's run can't be found: the session restarted and the agent could not be tied to any live run, so it can't dispatch stages"
@@ -485,12 +490,20 @@ func cmdHook(event string, stdin io.Reader, stdout, stderr io.Writer) int {
 				reason = "starship: this agent's run can't be found, and " + role + " can't be ruled out as a stage role because these could not be read: " + strings.Join(unread, "; ")
 			}
 			if !found && len(unread) > 0 && !listFailed && readOnlyRole(bridge, role) {
-				json.NewEncoder(stdout).Encode(map[string]any{"systemMessage": "starship: this agent's run can't be found, and " + role + " is read-only, so it is let through although these could not be read: " + strings.Join(unread, "; ")})
+				msg := "starship: this agent's run can't be found, and " + role + " is read-only, so it is let through although these could not be read: " + strings.Join(unread, "; ")
+				if m, ok := rewrite.(map[string]any); ok {
+					m["systemMessage"] = msg
+				} else {
+					rewrite = map[string]any{"systemMessage": msg}
+				}
 			} else if found || len(unread) > 0 {
-				json.NewEncoder(stdout).Encode(map[string]any{"hookSpecificOutput": map[string]any{
+				rewrite = map[string]any{"hookSpecificOutput": map[string]any{
 					"hookEventName": "PreToolUse", "permissionDecision": "deny",
-					"permissionDecisionReason": reason}})
+					"permissionDecisionReason": reason}}
 			}
+		}
+		if rewrite != nil {
+			json.NewEncoder(stdout).Encode(rewrite)
 		}
 		return 0
 	}
@@ -811,6 +824,8 @@ func hookSessionStart(in *HookInput, bridge string, stdout, stderr io.Writer) in
 	if in.Source == "compact" || in.Source == "clear" {
 		notes = notesReadLine(bridge, in.SessionID, sessionTask(bridge, in.SessionID))
 	}
+	// The rules files are read again at every start, whatever its source, because a session that resumes does not have them in its context. The line is fixed text too.
+	notes += rulesReadLine(bridge, in.SessionID, sessionTask(bridge, in.SessionID))
 	ctx := head + lines.render(bridge, in.SessionID, head, contextChars(notes)) + notes
 	show := readyLine(version, bridge)
 	if restart {
