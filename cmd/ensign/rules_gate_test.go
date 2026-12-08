@@ -151,8 +151,8 @@ func TestRunDispatchesGetTheSnapshotNotTheLiveFiles(t *testing.T) {
 	w := linkedWorld(t)
 	w.writeRules(bridgeRulesText, projectRulesText)
 	w.openSupernovaTask()
-	w.readRulesFiles()
 	w.run("supernova/auth-refactor")
+	w.readRulesFiles()
 	r, err := openSessionRun(w.bridge, w.sid)
 	if err != nil || r == nil {
 		t.Fatalf("no run: %v", err)

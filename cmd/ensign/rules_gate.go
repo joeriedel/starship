@@ -162,6 +162,9 @@ func clearRulesGateOnRead(bridge string, in *HookInput) {
 	if in.AgentID != "" || in.SessionID == "" {
 		return
 	}
+	if _, err := os.Stat(rulesGatePath(bridge, in.SessionID)); err != nil {
+		return
+	}
 	defer lockRulesGate(bridge, in.SessionID)()
 	files := readRulesGate(bridge, in.SessionID)
 	if len(files) == 0 {
