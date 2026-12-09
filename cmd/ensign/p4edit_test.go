@@ -30,8 +30,10 @@ func TestWithChangelist(t *testing.T) {
 			}
 		})
 	}
-	if _, err := withChangelist([]byte("---\npipeline: coding\n---\n"), "77"); err == nil {
-		t.Error("no vcs: should fail")
+	noVCS := "---\npipeline: coding\n---\nbody\n"
+	wantNoVCS := "---\npipeline: coding\nvcs:\n  changelist: 77\n---\nbody\n"
+	if got, err := withChangelist([]byte(noVCS), "77"); err != nil || string(got) != wantNoVCS {
+		t.Errorf("no vcs: got %q, %v\nwant %q", got, err, wantNoVCS)
 	}
 }
 
