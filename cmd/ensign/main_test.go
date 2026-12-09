@@ -69,19 +69,25 @@ func fakeCommand(mode string) {
 	os.Exit(0)
 }
 
-// fakeP4 answers the p4 commands the workspace inspection and the changelist handling run, in -ztag form. `change -i` creates changelist STARSHIP_TEST_P4_NEWCHANGE (4242); fstat knows the files in STARSHIP_TEST_P4_FILES ("a.go=head b.go=open:101"); opened also lists STARSHIP_TEST_P4_OPENFILES ("a.go:102", or "b.go:102:add" with an action); submit and shelve succeed unless STARSHIP_TEST_P4_RECORD_FAIL holds a message; diff, describe and where answer with fixed text; reopen succeeds; STARSHIP_TEST_P4_OPEN_FAIL makes edit, add and delete fail with its text; every command is appended to the file STARSHIP_TEST_P4_LOG. STARSHIP_TEST_P4_LOGIN=fail and STARSHIP_TEST_P4_CLIENT=unknown make those commands fail; STARSHIP_TEST_P4_PENDING lists the pending changelists ("101 102"), STARSHIP_TEST_P4_OPENED the opened files' changelists ("101 101 default"). STARSHIP_TEST_P4_NEED names a variable that must be set for any command to succeed.
+// fakeP4 answers the p4 commands the workspace inspection and the changelist handling run, in -ztag form. `change -i` creates changelist STARSHIP_TEST_P4_NEWCHANGE (4242); fstat knows the files in STARSHIP_TEST_P4_FILES ("a.go=head b.go=open:101"); opened also lists STARSHIP_TEST_P4_OPENFILES ("a.go:102", or "b.go:102:add" with an action); submit and shelve succeed unless STARSHIP_TEST_P4_RECORD_FAIL holds a message; diff, describe and where answer with fixed text; reopen succeeds; STARSHIP_TEST_P4_OPEN_FAIL makes edit, add and delete fail with its text; every command is appended to the file STARSHIP_TEST_P4_LOG. STARSHIP_TEST_P4_LOGIN=fail and STARSHIP_TEST_P4_CLIENT=unknown make those commands fail; STARSHIP_TEST_P4_PENDING lists the pending changelists ("101 102"), STARSHIP_TEST_P4_OPENED the opened files' changelists ("101 101 default"). `-d <dir> info` (with no -c) answers STARSHIP_TEST_P4_INFO_CLIENT (else *unknown*) as clientName and STARSHIP_TEST_P4_INFO_ROOT as clientRoot, or fails with STARSHIP_TEST_P4_INFO=fail. STARSHIP_TEST_P4_NEED names a variable that must be set for any command to succeed.
 func fakeP4(args []string) {
-	if len(args) < 3 || args[0] != "-c" {
-		os.Stderr.WriteString("fake p4: expected -c <client>\n")
-		os.Exit(2)
+	client, rest := "", args
+	if len(args) >= 3 && args[0] == "-c" {
+		client, rest = args[1], args[2:]
 	}
-	client, rest := args[1], args[2:]
 	if need := os.Getenv("STARSHIP_TEST_P4_NEED"); need != "" && os.Getenv(need) == "" {
 		os.Stderr.WriteString("fake p4: " + need + " is not set\n")
 		os.Exit(1)
 	}
 	if rest[0] == "-ztag" {
 		rest = rest[1:]
+	}
+	if rest[0] == "-d" {
+		rest = rest[2:]
+	}
+	if client == "" && rest[0] != "info" {
+		os.Stderr.WriteString("fake p4: expected -c <client>\n")
+		os.Exit(2)
 	}
 	if log := os.Getenv("STARSHIP_TEST_P4_LOG"); log != "" {
 		if f, err := os.OpenFile(log, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
@@ -114,6 +120,16 @@ func fakeP4(args []string) {
 			}
 			os.Stdout.WriteString("\n")
 		}
+	case "info":
+		if os.Getenv("STARSHIP_TEST_P4_INFO") == "fail" {
+			os.Stderr.WriteString("fake p4: info failed\nsecond line\n")
+			os.Exit(1)
+		}
+		name := os.Getenv("STARSHIP_TEST_P4_INFO_CLIENT")
+		if name == "" {
+			name = "*unknown*"
+		}
+		os.Stdout.WriteString("... userName supernova\n... clientName " + name + "\n... clientRoot " + os.Getenv("STARSHIP_TEST_P4_INFO_ROOT") + "\n")
 	case "reopen":
 	case "edit", "add", "delete":
 		if need := os.Getenv("STARSHIP_TEST_P4_OPEN_FAIL"); need != "" {

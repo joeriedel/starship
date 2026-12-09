@@ -906,7 +906,7 @@ func loadTarget(bridge string, t Target) (*Config, error) {
 			name = "coding"
 		}
 		layers = append(layers, layerEntry{"task:" + relTo(bridge, taskFile), taskFile, tf.Layer})
-		if c.Record, err = resolveRecord(layers, tf.Vcs.Kind); err != nil {
+		if c.Record, err = resolveRecord(layers, withProjectKind(bridge, t.Task, tf.Vcs).Kind); err != nil {
 			return nil, err
 		}
 	} else {
@@ -1192,7 +1192,7 @@ func loadTaskLayers(bridge, task, location string) (*Config, error) {
 		layers = append(layers, c.locationLayer(bridge))
 	}
 	layers = append(layers, layerEntry{"task:" + relTo(bridge, taskFile), taskFile, tf.Layer})
-	if c.Record, err = resolveRecord(layers, tf.Vcs.Kind); err != nil {
+	if c.Record, err = resolveRecord(layers, withProjectKind(bridge, task, tf.Vcs).Kind); err != nil {
 		return nil, err
 	}
 	if err := c.mergeLayers(layers); err != nil {

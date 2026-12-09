@@ -63,6 +63,9 @@ func cmdP4(args []string, out io.Writer) error {
 	if v.Changelist == "" {
 		return errors.New("the task has no changelist recorded in task.md; the run's start creates it. Report it to your caller.")
 	}
+	if v, err = runP4Client(r, v); err != nil {
+		return err
+	}
 	cwd, err := os.Getwd()
 	if err != nil {
 		return err

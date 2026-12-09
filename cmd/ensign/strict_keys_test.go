@@ -31,6 +31,7 @@ func TestStrictKeysProject(t *testing.T) {
 		"handler":        {"events:\n  task.close:\n    - { requires: ./check.sh }\n", "events.task.close[0].requires"},
 		"location":       {"locations:\n  app:\n    depend-on: []\n", "locations.app.depend-on"},
 		"cross-location": {"cross-location:\n  rules: x\n", "cross-location.rules"},
+		"vcs client":     {"vcs: { kind: p4, client: c }\n", "vcs.client"},
 		"pipeline op":    {"platforms: [linux]\npipelines:\n  coding:\n    opz: []\n", "pipelines.coding.opz"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -77,6 +78,7 @@ events:
     - { observe: ./a.sh, status: active }
 locations:
   app: {depends-on: [], bindings: {}, rules: []}
+vcs: { kind: p4 }
 `)
 	if err := checkProjectKeys(file); err != nil {
 		t.Fatal(err)

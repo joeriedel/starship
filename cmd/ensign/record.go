@@ -84,8 +84,12 @@ func p4Record(r *RunFiles) error {
 		r.State.note(fmt.Sprintf("Changelist %s was not %s: this run's work is not tested (no passing test, or it did not go through the whole pipeline)", v.Changelist, map[string]string{"commit": "submitted", "shelve": "shelved"}[mode]))
 		return nil
 	}
-	if v.Changelist == "" || v.Client == "" {
-		return fmt.Errorf("p4: the task's vcs: has no client or changelist to record")
+	if v.Changelist == "" {
+		return fmt.Errorf("p4: the task has no changelist recorded in task.md to record")
+	}
+	v, err := runP4Client(r, v)
+	if err != nil {
+		return err
 	}
 	env := append(p4Env(r, v, ""), "STARSHIP_RECORD="+mode)
 	files, err := p4Opened(r, env, v)
@@ -168,10 +172,14 @@ func reviewChangeLine(r *RunFiles, d *Dispatch) string {
 // writeP4Change writes the diff of the task's changelist to file, and says what it covers: the files open in it or, when none are, its shelf.
 func writeP4Change(r *RunFiles, v TaskVcs, file string) (string, error) {
 	ws := r.Snap.Workspace
-	env := p4Env(r, v, "")
-	if v.Changelist == "" || v.Client == "" {
-		return "", fmt.Errorf("the task's vcs: has no client or changelist")
+	if v.Changelist == "" {
+		return "", fmt.Errorf("the task has no changelist recorded in task.md")
 	}
+	v, err := runP4Client(r, v)
+	if err != nil {
+		return "", err
+	}
+	env := p4Env(r, v, "")
 	files, err := p4Opened(r, env, v)
 	if err != nil {
 		return "", err

@@ -58,7 +58,7 @@ func p4Records(out string) []map[string]string {
 	return recs
 }
 
-// taskVcsOf reads the vcs: block of a task's task.md.
+// taskVcsOf reads the vcs: block of a task's task.md; its Kind is the resolved kind, the task's own or else the one project.yaml declares. Every reader of a task's VCS kind goes through here or withProjectKind.
 func taskVcsOf(bridge, task string) (TaskVcs, error) {
 	var tf TaskFile
 	front, _, err := splitFrontmatter(taskMdFile(bridge, task))
@@ -66,7 +66,24 @@ func taskVcsOf(bridge, task string) (TaskVcs, error) {
 		return tf.Vcs, err
 	}
 	err = decodeFrontmatter(front, &tf)
-	return tf.Vcs, err
+	return withProjectKind(bridge, task, tf.Vcs), err
+}
+
+// withProjectKind gives v the kind project.yaml declares when v names none. A project.yaml that can't be read declares none: loading the project reports that itself.
+func withProjectKind(bridge, task string, v TaskVcs) TaskVcs {
+	if v.Kind != "" {
+		return v
+	}
+	project, _, _ := strings.Cut(task, "/")
+	var pf struct {
+		Vcs struct {
+			Kind string `yaml:"kind"`
+		} `yaml:"vcs"`
+	}
+	if readYAML(filepath.Join(bridge, "projects", project, "project.yaml"), &pf) == nil {
+		v.Kind = pf.Vcs.Kind
+	}
+	return v
 }
 
 func taskMdFile(bridge, task string) string {
@@ -97,7 +114,7 @@ func setTaskChangelist(bridge, task, changelist string) error {
 	return writeFileAtomic(bridge, file, edited)
 }
 
-// withChangelist sets `changelist:` in the vcs: block of the frontmatter, in a block or a one-line { } mapping, touching no other byte and keeping the file's line endings.
+// withChangelist sets `changelist:` in the vcs: block of the frontmatter, in a block or a one-line { } mapping, adding a block holding only it when there is none, touching no other byte and keeping the file's line endings.
 func withChangelist(data []byte, n string) ([]byte, error) {
 	eol := "\n"
 	if bytes.Contains(data, []byte("\r\n")) {
@@ -123,7 +140,10 @@ func withChangelist(data []byte, n string) ([]byte, error) {
 		}
 	}
 	if v < 0 {
-		return nil, fmt.Errorf("no vcs: in the frontmatter")
+		// The task's kind comes from project.yaml: the block holds only the changelist.
+		block := []string{"vcs:" + eol, "  changelist: " + n + eol}
+		lines = append(lines[:closing], append(block, lines[closing:]...)...)
+		return []byte(strings.Join(lines, "")), nil
 	}
 	head := bare(v)
 	rest := strings.TrimSpace(strings.TrimPrefix(head, "vcs:"))
@@ -202,9 +222,6 @@ func p4Bound(r *RunFiles, env []string, name string) (out string, bound bool, er
 
 // p4TaskChangelist makes sure the task has a pending changelist on its client, creating one described by the task's name when the recorded one is missing or no longer pending, and recording it in task.md. replaced is the recorded changelist that was not pending, if any.
 func p4TaskChangelist(r *RunFiles, v TaskVcs, env []string) (changelist, replaced string, err error) {
-	if v.Client == "" {
-		return "", "", errors.New("p4: the task's vcs: has no client")
-	}
 	ws := r.Snap.Workspace
 	out, err := p4Run(ws, env, v.Client, "-ztag", "changes", "-s", "pending", "-c", v.Client)
 	if err != nil {
@@ -345,6 +362,10 @@ func p4BeforeEdit(bridge string, in *HookInput) string {
 	if v.Changelist == "" {
 		return "this edit was refused because the task has no changelist recorded in task.md; the run's start creates it. Report it to your caller."
 	}
+	v, err := runP4Client(r, v)
+	if err != nil {
+		return "this edit was refused because the task's Perforce client could not be found: " + err.Error()
+	}
 	env := p4Env(r, v, file)
 	f, err := p4Fstat(r, env, v, file)
 	if err != nil {
@@ -378,6 +399,10 @@ func p4AfterEdit(bridge string, in *HookInput) string {
 	}
 	if _, err := os.Stat(file); err != nil {
 		return ""
+	}
+	v, err := runP4Client(r, v)
+	if err != nil {
+		return "starship: " + file + " was written but the task's Perforce client could not be found, so it was not added to the task's changelist: " + err.Error()
 	}
 	env := p4Env(r, v, file)
 	f, err := p4Fstat(r, env, v, file)
@@ -417,6 +442,9 @@ func p4ReconcileBefore(r *RunFiles, d *Dispatch) error {
 			return nil
 		}
 		return errors.New("reconcile: the task has no changelist recorded in task.md")
+	}
+	if v, err = runP4Client(r, v); err != nil {
+		return err
 	}
 	env := p4Env(r, v, "")
 	var opened []string

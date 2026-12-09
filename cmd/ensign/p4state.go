@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 )
@@ -48,7 +49,11 @@ func p4RunIn(ws string, env []string, client, stdin string, args ...string) (str
 	if err != nil {
 		return "", errors.New("p4: not found on PATH")
 	}
-	c := exec.Command(prog, append([]string{"-c", client}, args...)...)
+	full := args
+	if client != "" {
+		full = append([]string{"-c", client}, args...)
+	}
+	c := exec.Command(prog, full...)
 	c.Dir = ws
 	c.Env = append(env, "PWD="+ws)
 	if stdin != "" {
@@ -70,6 +75,53 @@ func p4RunIn(ws string, env []string, client, stdin string, args ...string) (str
 	return "", fmt.Errorf("p4 %s: %s", strings.Join(args, " "), strings.TrimSpace(first))
 }
 
+// p4WithClient returns v with the client the task names, or else the one the workspace's own Perforce settings (P4CLIENT, P4CONFIG, p4 set) select, which p4 info reports. It is never written back to the task. A client the workspace does not select, one the server does not know or one whose root does not hold the workspace is a one-line error.
+func p4WithClient(ws string, env []string, v TaskVcs) (TaskVcs, error) {
+	if v.Client != "" {
+		return v, nil
+	}
+	if _, err := lookP4(env); err != nil {
+		return v, errors.New("p4: not found on PATH")
+	}
+	fix := "set P4CLIENT or P4CONFIG for the workspace folder, or name client: in the task's vcs:"
+	out, err := p4Run(ws, env, "", "-ztag", "-d", ws, "info")
+	if err != nil {
+		return v, err
+	}
+	var name, root string
+	if recs := p4Records(out); len(recs) > 0 {
+		name, root = recs[0]["clientName"], recs[0]["clientRoot"]
+	}
+	if name == "" || name == "*unknown*" {
+		return v, fmt.Errorf("p4: the workspace %s names no Perforce client; %s", ws, fix)
+	}
+	out, err = p4Run(ws, env, name, "-ztag", "clients", "-e", name)
+	if err != nil {
+		return v, err
+	}
+	if !strings.Contains(out, "... client ") {
+		return v, fmt.Errorf("p4: client %s, found from the workspace %s, is unknown to the server; %s", name, ws, fix)
+	}
+	if !p4RootHolds(root, ws, runtime.GOOS) {
+		return v, fmt.Errorf("p4: the workspace %s is outside the root %s of client %s, found from it; %s", ws, root, name, fix)
+	}
+	v.Client = name
+	return v, nil
+}
+
+// runP4Client is p4WithClient for a run: the workspace and environment are the run's.
+func runP4Client(r *RunFiles, v TaskVcs) (TaskVcs, error) {
+	return p4WithClient(r.Snap.Workspace, handlerEnv(r, nil), v)
+}
+
+// p4RootHolds reports whether ws is the client root or inside it, comparing absolute paths with symlinks resolved, case-insensitively on Windows and macOS. A root of /foo does not hold /foobar.
+func p4RootHolds(root, ws, goos string) bool {
+	if root == "" {
+		return false
+	}
+	return pathWithin(resolveEditFolder(ws, goos), resolveEditFolder(root, goos), goos)
+}
+
 // p4State reports a Perforce workspace for a task with vcs.kind p4: the state line, and a problem (one line) when the workspace cannot be inspected. Changelists beyond the task's are information, never a problem. A @state binding replaces the inspection and its output is shown as is.
 func p4State(ws string, v TaskVcs, bindings map[string]Binding, env []string) (string, error) {
 	if b, ok := bindings["state"]; ok && b.NotApplicable == "" && b.Command != "" {
@@ -79,13 +131,14 @@ func p4State(ws string, v TaskVcs, bindings map[string]Binding, env []string) (s
 		}
 		return strings.TrimRight(out, "\r\n"), nil
 	}
-	client := v.Client
-	if client == "" {
-		return "", errors.New("p4: the task's vcs: has no client")
-	}
 	if _, err := lookP4(env); err != nil {
 		return "", errors.New("p4: not found on PATH")
 	}
+	v, err := p4WithClient(ws, env, v)
+	if err != nil {
+		return "", err
+	}
+	client := v.Client
 	if _, err := p4Run(ws, env, client, "login", "-s"); err != nil {
 		return "", fmt.Errorf("p4: not logged in, run p4 login (%v)", err)
 	}
@@ -141,6 +194,7 @@ func p4State(ws string, v TaskVcs, bindings map[string]Binding, env []string) (s
 
 // taskVcsLine is the VCS line of task open: Perforce tasks are inspected here, everything else by vcsState. A problem is shown as the line.
 func taskVcsLine(bridge, task, location, ws string, v TaskVcs) string {
+	v = withProjectKind(bridge, task, v)
 	if v.Kind != "p4" {
 		return vcsState(ws, v)
 	}
@@ -169,6 +223,9 @@ func runP4State(r *RunFiles) (string, error) {
 		return "", nil
 	}
 	env := handlerEnv(r, nil)
+	if v, err = p4WithClient(r.Snap.Workspace, env, v); err != nil {
+		return "", err
+	}
 	state, err := p4State(r.Snap.Workspace, v, r.Snap.Bindings, env)
 	if err != nil {
 		return "", err

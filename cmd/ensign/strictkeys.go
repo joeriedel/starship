@@ -43,6 +43,7 @@ var projectKeys = func() *keySchema {
 	}
 	m["locations"] = &keySchema{values: &keySchema{keys: keyNames("depends-on", "bindings", "platforms", "documentation", "rules")}}
 	m["cross-location"] = &keySchema{keys: keyNames("bindings")}
+	m["vcs"] = &keySchema{keys: keyNames("kind")}
 	return &keySchema{keys: m, prefix: "x-"}
 }()
 
