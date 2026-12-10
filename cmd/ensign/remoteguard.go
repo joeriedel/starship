@@ -38,12 +38,13 @@ type deferredCmd struct {
 	seq   int
 }
 
-// scanMode says what scanShell looks for: by default a change to a remote, with p4 a p4 command the role may not run (p4Perms), with attr an attribution line in a git commit or gh pr create or edit (dir is where relative files are read from). extra is the text of the substitutions and here-documents of the command being classified, set by scanShell.
+// scanMode says what scanShell looks for: by default a change to a remote, with p4 a p4 command the role may not run (p4Perms), with notEnsign any command that is not ensign (see directBash), with attr an attribution line in a git commit or gh pr create or edit (dir is where relative files are read from). extra is the text of the substitutions and here-documents of the command being classified, set by scanShell.
 type scanMode struct {
-	p4, attr bool
-	p4Perms  p4Perms
-	dir      string
-	extra    string
+	p4, attr  bool
+	notEnsign bool
+	p4Perms   p4Perms
+	dir       string
+	extra     string
 }
 
 func (m scanMode) withExtra(extra string) scanMode {
@@ -429,6 +430,12 @@ func classifyTool(name string, args []string, depth int, m scanMode) string {
 			s = s[:100] + "..."
 		}
 		return strings.TrimSpace(s)
+	}
+	if m.notEnsign {
+		if name == "ensign" {
+			return ""
+		}
+		return label()
 	}
 	if m.p4 && name == "p4" {
 		if p4Refuses(args, m.p4Perms) {

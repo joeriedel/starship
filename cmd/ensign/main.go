@@ -265,6 +265,15 @@ func cmdHook(event string, stdin io.Reader, stdout, stderr io.Writer) int {
 				return 0
 			}
 		}
+		if in.AgentID == "" && bridgeErr == nil {
+			why, err := directBash(bridge, in.SessionID, cmd)
+			if err != nil {
+				return failHook(&in, nil, err, stderr)
+			} else if why != "" {
+				json.NewEncoder(stdout).Encode(denial(why))
+				return 0
+			}
+		}
 		if in.AgentID != "" && bridgeErr == nil {
 			if what := p4Change(cmd, roleCaps.p4Perms()); what != "" {
 				if p4GuardApplies(bridge, &in) {

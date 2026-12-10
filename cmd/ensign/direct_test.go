@@ -147,17 +147,14 @@ func TestDirectRefusedWhereARunHolds(t *testing.T) {
 		}
 	}
 
-	// A broader folder is allowed, except under the held one.
+	// A folder around the held one is refused too: a shell command in it has no single target.
 	parent := filepath.Dir(ws)
+	if _, err := w.direct("ask", parent, "x"); err == nil || !strings.Contains(err.Error(), "a live run holds") {
+		t.Errorf("ask in a folder around a held one: %v", err)
+	}
 	other := filepath.Join(parent, "other")
 	os.MkdirAll(other, 0o755)
-	if _, err := w.direct("ask", parent, "x"); err != nil {
-		t.Fatal(err)
-	}
-	w.replyStop("shown", false)
-	if ctx := w.say("go"); !strings.Contains(ctx, "guard is open") {
-		t.Fatalf("go: %q", ctx)
-	}
+	w.openDirect(other)
 	w.expectEdit("", "", filepath.Join(other, "a.go"), false)
 	w.expectEdit("", "", filepath.Join(ws, "main.go"), true)
 	w.expectEdit("", "", filepath.Join(sub, "main.go"), true)
@@ -562,5 +559,153 @@ func TestDirectRefusedWhereAnUpdateIs(t *testing.T) {
 	w.expectEdit("", "", filepath.Join(src, "a.go"), true)
 	if _, why := w.tryEdit("", "", filepath.Join(src, "new", "a.go")); !strings.Contains(why, "an update is under way") {
 		t.Errorf("update refusal: %s", why)
+	}
+}
+
+func TestDirectBashRecheckedWhileOpen(t *testing.T) {
+	w, _ := newGuardWorld(t)
+	bash := func(agent, cmd string) (bool, string) {
+		t.Helper()
+		in := map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": cmd}}
+		if agent != "" {
+			in["agent_id"], in["agent_type"] = agent, "coder"
+		}
+		res, code := w.hook("PreToolUse", in)
+		if code != 0 {
+			t.Fatalf("PreToolUse exited %d: %v", code, res)
+		}
+		return dig(res, "hookSpecificOutput", "permissionDecision") == "deny", dig(res, "hookSpecificOutput", "permissionDecisionReason")
+	}
+	cmds := []string{"git stash", "p4 unshelve -s 42", "cd /tmp && git checkout main"}
+	ensignCmds := []string{"ensign status", "ensign direct close", `"C:\tools\ensign.exe" direct close`, ".starship/bin/ensign status"}
+
+	// No direct request open: allowed.
+	for _, c := range cmds {
+		if got, why := bash("", c); got {
+			t.Errorf("%s with no request open was refused: %s", c, why)
+		}
+	}
+
+	code := w.codeFolder("code")
+	w.openDirect(code)
+	for _, c := range append(cmds, ensignCmds...) {
+		if got, why := bash("", c); got {
+			t.Errorf("%s in a free folder was refused: %s", c, why)
+		}
+	}
+
+	holdingRun(t, w, "20260101-000001-code", "s2", &Snapshot{Workspace: code})
+	for _, c := range cmds {
+		if got, why := bash("", c); !got || !strings.Contains(why, "a live run holds") || !strings.Contains(why, "ensign direct close") {
+			t.Errorf("%s while a run holds the folder: refused=%v %s", c, got, why)
+		}
+	}
+	for _, c := range ensignCmds {
+		if got, why := bash("", c); got {
+			t.Errorf("%s while a run holds the folder was refused: %s", c, why)
+		}
+	}
+	if got, why := bash("agent-1", "git stash"); got && strings.Contains(why, "direct edit") {
+		t.Errorf("a subagent's command is not covered by the direct check: %s", why)
+	}
+
+	// A landing that starts after go refuses commands too.
+	other := w.codeFolder("other")
+	w.openDirect(other)
+	if got, why := bash("", "git stash"); got {
+		t.Errorf("free folder: %s", why)
+	}
+	holdLanding(t, w, other)
+	if got, why := bash("", "git stash"); !got || !strings.Contains(why, "landing") {
+		t.Errorf("a landing is under way: refused=%v %s", got, why)
+	}
+	if got, why := bash("", "ensign status"); got {
+		t.Errorf("ensign status during a landing was refused: %s", why)
+	}
+}
+
+func TestDirectRefusedAroundWhereARunWorksOrReads(t *testing.T) {
+	w, _ := newGuardWorld(t)
+	top := w.codeFolder("supernova")
+	f := supernovaFolders{filepath.Join(top, "client"), filepath.Join(top, "server"), filepath.Join(top, "models")}
+	for _, d := range []string{f.client, f.server, f.models} {
+		os.MkdirAll(d, 0o755)
+	}
+	holdingRun(t, w, "20260101-000001-client", "s2", f.clientSnap())
+	for _, folder := range []string{top, f.models} {
+		if _, err := w.direct("ask", folder, "stash my experiment"); err == nil || !strings.Contains(err.Error(), "a live run holds") {
+			t.Errorf("ask in %s around or in what a run works in or reads: %v", folder, err)
+		}
+	}
+
+	// A go sees a run that started after the ask.
+	solo := w.codeFolder("supernova-solo")
+	sub := filepath.Join(solo, "server")
+	os.MkdirAll(sub, 0o755)
+	if _, err := w.direct("ask", solo, "stash my experiment"); err != nil {
+		t.Fatal(err)
+	}
+	w.replyStop("shown", false)
+	holdingRun(t, w, "20260101-000002-solo", "s2", &Snapshot{Workspace: sub})
+	if ctx := w.say("go"); !strings.Contains(ctx, "not opened") {
+		t.Errorf("go around a folder a run works in: %q", ctx)
+	}
+	other := w.codeFolder("supernova-reader")
+	os.MkdirAll(filepath.Join(other, "lib"), 0o755)
+	if _, err := w.direct("ask", other, "x"); err != nil {
+		t.Fatal(err)
+	}
+	w.replyStop("shown", false)
+	holdingRun(t, w, "20260101-000003-reader", "s2", &Snapshot{Workspace: top, Dependencies: []Dependency{{Location: "lib", Branch: "b", Path: filepath.Join(other, "lib"), Sides: []string{}}}})
+	if ctx := w.say("go"); !strings.Contains(ctx, "not opened") {
+		t.Errorf("go around a folder a run reads: %q", ctx)
+	}
+}
+
+func TestDirectBashRefusedWhenARunOrLandingStartsBelow(t *testing.T) {
+	w, _ := newGuardWorld(t)
+	bash := func(cmd string) (bool, string) {
+		t.Helper()
+		res, code := w.hook("PreToolUse", map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": cmd}})
+		if code != 0 {
+			t.Fatalf("PreToolUse exited %d: %v", code, res)
+		}
+		return dig(res, "hookSpecificOutput", "permissionDecision") == "deny", dig(res, "hookSpecificOutput", "permissionDecisionReason")
+	}
+	top := w.codeFolder("supernova")
+	server := filepath.Join(top, "server")
+	os.MkdirAll(server, 0o755)
+	w.openDirect(top)
+	if got, why := bash("git stash -u"); got {
+		t.Errorf("free folder: %s", why)
+	}
+	holdingRun(t, w, "20260101-000001-server", "s2", &Snapshot{Workspace: server})
+	if got, why := bash("git stash -u"); !got || !strings.Contains(why, "a live run holds") {
+		t.Errorf("a run started in a subfolder: refused=%v %s", got, why)
+	}
+	if got, why := bash("ensign status"); got {
+		t.Errorf("ensign status was refused: %s", why)
+	}
+	w.expectEdit("", "", filepath.Join(top, "a.go"), false)
+
+	other := w.codeFolder("supernova-other")
+	client := filepath.Join(other, "client")
+	os.MkdirAll(client, 0o755)
+	w.openDirect(other)
+	holdLanding(t, w, client)
+	if got, why := bash("git stash -u"); !got || !strings.Contains(why, "landing") {
+		t.Errorf("a landing in a subfolder: refused=%v %s", got, why)
+	}
+}
+
+func TestDirectBashFailsClosedButEnsignPasses(t *testing.T) {
+	w, _ := newGuardWorld(t)
+	os.MkdirAll(filepath.Dir(directPath(w.bridge, w.sid)), 0o755)
+	write(t, directPath(w.bridge, w.sid), "{not json")
+	for cmd, want := range map[string]int{"git stash": 2, "ensign direct close": 0, "ensign status": 0} {
+		_, code := w.hook("PreToolUse", map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": cmd}})
+		if code != want {
+			t.Errorf("%s with unreadable state: exit %d, want %d", cmd, code, want)
+		}
 	}
 }

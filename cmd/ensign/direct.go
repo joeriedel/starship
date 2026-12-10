@@ -59,8 +59,8 @@ func closeDirect(bridge, session string) error {
 	return nil
 }
 
-// runHolding says which approved, unfinished run holds a code folder that p is in, whether it works there or only reads it; "" when none does. A direct edit in a read folder changes what that run reads. With queued, a queued run of a sequence counts too, approved or not: it starts there when its turn comes.
-func runHolding(bridge, p, goos string, queued bool) (string, error) {
+// runHolding says which approved, unfinished run holds a code folder that p is in, whether it works there or only reads it; "" when none does. A direct edit in a read folder changes what that run reads. With queued, a queued run of a sequence counts too, approved or not: it starts there when its turn comes. With whole, p is a folder a shell command may change anywhere in, so a run holding a folder inside p counts too.
+func runHolding(bridge, p, goos string, queued, whole bool) (string, error) {
 	live, err := liveRuns(bridge)
 	if err != nil {
 		return "", err
@@ -71,7 +71,7 @@ func runHolding(bridge, p, goos string, queued bool) (string, error) {
 		}
 		works, reads := folderHolds(&ri.snap)
 		for i, f := range append(works, reads...) {
-			if !pathWithin(p, resolveEditFolder(f, goos), goos) {
+			if whole && !foldersOverlap(p, f, goos) || !whole && !pathWithin(p, resolveEditFolder(f, goos), goos) {
 				continue
 			}
 			verb := "works in"
@@ -104,12 +104,15 @@ func landingAround(bridge, folder string) (string, string, error) {
 	}
 }
 
-// directFolderBusy is why a direct edit can't be asked for or opened in folder, with the folder a landing or an update holds named in spelling, the editor's form of folder: a live or queued run holds it or a folder around it, or a landing or an update is under way in it or a folder around it. The caller holds lockFolders. It returns "" when the folder is free.
+// directFolderBusy is why a direct edit can't be asked for or opened in folder, with the folder a landing or an update holds named in spelling, the editor's form of folder: a live or queued run holds it, a folder around it or a folder inside it, or a landing or an update is under way in it, a folder around it or a folder inside it. The caller holds lockFolders. It returns "" when the folder is free.
 func directFolderBusy(bridge, folder, spelling string) (string, error) {
-	if why, err := runHolding(bridge, folder, runtime.GOOS, true); why != "" || err != nil {
+	if why, err := runHolding(bridge, folder, runtime.GOOS, true, true); why != "" || err != nil {
 		return why, err
 	}
 	around, what, err := landingAround(bridge, folder)
+	if err == nil && around == "" {
+		around, what, err = landingInside(bridge, folder)
+	}
 	if err != nil || around == "" {
 		return "", err
 	}
@@ -128,23 +131,48 @@ func directEdit(bridge, session, resolved, goos string) (allowed bool, held stri
 	if !pathWithin(resolved, resolveEditFolder(df.Folder, goos), goos) {
 		return false, "", nil
 	}
+	held, err = directHeld(bridge, resolved, filepath.Dir(resolved), goos, false)
+	return held == "" && err == nil, held, err
+}
+
+// directHeld is why a session can't change target now, though its direct edit is open: a live run holds target, or a landing or an update is under way in around or a folder around it. With whole, target is a folder a shell command may change anywhere in, so a run holding a folder inside it and a landing or an update under way inside it hold it too. It returns "" when nothing holds it.
+func directHeld(bridge, target, around, goos string, whole bool) (string, error) {
 	l, err := lockFolders(bridge)
 	if err != nil {
-		return false, "", err
+		return "", err
 	}
 	defer l.Unlock()
-	held, err = runHolding(bridge, resolved, goos, false)
-	if err != nil || held != "" {
-		return false, held, err
+	if held, err := runHolding(bridge, target, goos, false, whole); err != nil || held != "" {
+		return held, err
 	}
-	around, what, err := landingAround(bridge, filepath.Dir(resolved))
-	if err != nil || around != "" {
-		if around != "" {
-			held = fmt.Sprintf("%s is under way in the code folder %s", what, around)
-		}
-		return false, held, err
+	p, what, err := landingAround(bridge, around)
+	if err == nil && p == "" && whole {
+		p, what, err = landingInside(bridge, around)
 	}
-	return true, "", nil
+	if err != nil || p == "" {
+		return "", err
+	}
+	return fmt.Sprintf("%s is under way in the code folder %s", what, p), nil
+}
+
+// directBash is the refusal text for a session's shell command while its direct edit is open and a live run holds the folder, a folder around it or one inside it, or a landing or an update is under way in it, around it or inside it; "" when the command may run. A shell command has no target path, so it is checked against the whole folder. Every command is checked, except ensign commands, which the session needs to see status and close the request and which are let through before any state is read.
+func directBash(bridge, session, cmd string) (string, error) {
+	if session == "" {
+		return "", nil
+	}
+	if scanShell(cmd, 0, scanMode{notEnsign: true}) == "" {
+		return "", nil
+	}
+	df, err := readDirect(bridge, session)
+	if err != nil || df == nil || df.Phase != directOpen {
+		return "", err
+	}
+	folder := resolveEditFolder(df.Folder, runtime.GOOS)
+	held, err := directHeld(bridge, folder, folder, runtime.GOOS, true)
+	if err != nil || held == "" {
+		return "", err
+	}
+	return "this command was refused because a direct edit is refused in a folder a live run holds: " + held + ". Stop, tell the user, and run `ensign direct close`. Working around the guard is a failure, not a fix.", nil
 }
 
 // promptDirect runs at every UserPromptSubmit that promptWrites did not handle, after promptWrites has voided unused approvals; a go that promptWrites handled never reaches it, and closeOpenDirect covers that path. A new prompt is new work, so an open direct edit closes, and a request the prompt does not approve is dropped, except by a word the session answers (status, help), which leaves a waiting request alone. It is handled when the prompt is go and a direct edit was waiting for it: text then says what happened, and the run and sequence paths must not see this go. note reports a request that was closed or dropped.

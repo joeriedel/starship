@@ -29,7 +29,7 @@ Nothing starts unagreed. **Reading needs no approval**; read only what the plan 
 
 **Before any work, ask whether to make a task or just edit; never pick.** Direct edit: `ensign direct ask <folder> "<what>"`; only a literal `go` opens that folder for that work only, never one a live run holds; do only what's asked, builds and tests included. `ensign help direct`.
 
-In a task, product code reaches a workspace only through a run, **never through you**; you run only inspection (`git status`, `git log`, diffs) and `ensign`. After a stray-file refusal: `ensign help stray-files`.
+In a task, runs are the normal path for work; anything the user asks you to do directly, shell and VCS commands included, goes through a direct request and its `go`. After a stray-file refusal: `ensign help stray-files`.
 
 ## While a run is going
 
