@@ -158,7 +158,13 @@ func TestDirectRefusedWhereARunHolds(t *testing.T) {
 	w.expectEdit("", "", filepath.Join(other, "a.go"), false)
 	w.expectEdit("", "", filepath.Join(ws, "main.go"), true)
 	w.expectEdit("", "", filepath.Join(sub, "main.go"), true)
-	if _, why := w.tryEdit("", "", filepath.Join(ws, "main.go")); !strings.Contains(why, "a live run holds") {
+
+	// A run that starts holding a folder below the open one after go is refused there only.
+	held := filepath.Join(other, "held")
+	os.MkdirAll(held, 0o755)
+	holdingRun(t, w, "20260101-000004-held", "s2", &Snapshot{Workspace: held})
+	w.expectEdit("", "", filepath.Join(other, "a.go"), false)
+	if _, why := w.tryEdit("", "", filepath.Join(held, "main.go")); !strings.Contains(why, "a live run holds") {
 		t.Errorf("held refusal: %s", why)
 	}
 }
