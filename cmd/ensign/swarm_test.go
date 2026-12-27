@@ -133,6 +133,10 @@ func TestGatherBrokenSpendsCoderLoop(t *testing.T) {
 		t.Fatalf("after a broken gather: stage %s coder-loop %d", st.Scopes["run"].Stage, st.Spent["coder-loop"])
 	}
 	w.leaf(lead, "coder", "broken")
+	if st := w.state(); st.Status != "running" || st.Spent["coder-loop"] != 3 {
+		t.Fatalf("at the limit: status %s coder-loop %d", st.Status, st.Spent["coder-loop"])
+	}
+	w.leaf(lead, "coder", "broken")
 	if st := w.state(); st.Status != "error" || !strings.HasPrefix(st.Reason, "budget:coder-loop") {
 		t.Fatalf("status %s reason %s", st.Status, st.Reason)
 	}
