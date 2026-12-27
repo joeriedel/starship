@@ -354,16 +354,16 @@ func TestNextTellsTheLeadOfAParallelStageToRunEnsignWait(t *testing.T) {
 	w.leaf(lead, "coder", "compiled")
 	want := "ensign wait --bridge " + shellQuote(w.bridge) + " --run " + w.state().Run
 	got := w.next()
-	if !strings.Contains(got, "Dispatch 2 reviewer agent(s)") || !strings.Contains(got, want) {
+	if !strings.Contains(got, "Dispatch 3 reviewer agent(s)") || !strings.Contains(got, want) {
 		t.Fatalf("next: %s", got)
 	}
-	for i := 0; i < 2; i++ {
+	for i := 0; i < 3; i++ {
 		if id, why := w.spawn(lead, "orchestrator", "reviewer"); id == "" {
 			t.Fatal(why)
 		}
 	}
 	got = w.next()
-	if !strings.Contains(got, "\nWait: stage \"review\" has 2 of 2 reviewer agents still running.") || !strings.Contains(got, want) || !strings.Contains(got, "run_in_background") {
+	if !strings.Contains(got, "\nWait: stage \"review\" has 3 of 3 reviewer agents still running.") || !strings.Contains(got, want) || !strings.Contains(got, "run_in_background") {
 		t.Fatalf("next: %s", got)
 	}
 }

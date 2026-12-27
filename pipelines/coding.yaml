@@ -46,11 +46,12 @@ stages:
         outcomes:                     # precedence order: the join takes the first any branch reported
           findings:       { goto: code }
           style-findings: next
-          clean:          { goto: test }
+          clean:          next
       - id: style-apply
         role: style-reviewer
         outcomes:
           done: next
+        skip: { unless-outcome: { stage: review, outcome: style-findings }, outcome: done }
       - id: test
         role: tester
         outcomes:

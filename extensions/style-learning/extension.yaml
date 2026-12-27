@@ -24,7 +24,6 @@ pipelines:
       - insert: { after: style-apply, stage: { id: curate, role: curator, brief: briefs/curate-style.md, curates: style,
                   skip: { unless-reported: rule, outcome: unchanged },
                   outcomes: { updated: next, unchanged: next } } }
-      - set:    { stage: review, outcomes: { findings: { goto: code }, style-findings: next, clean: { goto: curate } } }
 
 events:
   stage.before:code:   [{ augment: "@style-guide", status: active }]

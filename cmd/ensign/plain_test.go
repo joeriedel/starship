@@ -1347,12 +1347,13 @@ func TestNextNamesEveryReportOfAParallelStage(t *testing.T) {
 	w.leaf(lead, "coder", "compiled")
 	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "reviewer", "clean")
+	w.leaf(lead, "reviewer", "clean")
 	ds := w.state().Dispatches
-	a, b := ds[len(ds)-2], ds[len(ds)-1]
-	if a.Stage != b.Stage {
-		t.Fatalf("the reviewers should share a stage: %s and %s", a.Stage, b.Stage)
+	a, b, c := ds[len(ds)-3], ds[len(ds)-2], ds[len(ds)-1]
+	if a.Stage != b.Stage || b.Stage != c.Stage {
+		t.Fatalf("the reviewers should share a stage: %s, %s and %s", a.Stage, b.Stage, c.Stage)
 	}
-	want := `Stage "` + b.Stage + `" finished: clean, clean. ` + agentReportsNote + w.reportPath(a) + ", " + w.reportPath(b) + "\n"
+	want := `Stage "` + c.Stage + `" finished: clean, clean, clean. ` + agentReportsNote + w.reportPath(a) + ", " + w.reportPath(b) + ", " + w.reportPath(c) + "\n"
 	if got := w.next(); !strings.Contains(got, want) {
 		t.Fatalf("next should name both reports:\n%s\nwant %s", got, want)
 	}

@@ -203,7 +203,7 @@ func TestDocsPathProblems(t *testing.T) {
 		Stages: []*Stage{{ID: "s", Role: "coder", Outcomes: Outcomes{{Name: "a", Then: Transition{Finish: "success"}}}, Skip: &StageSkip{Outcome: "nope"}}},
 	}}
 	got := strings.Join(validate(c), "\n")
-	for _, want := range []string{"@docs must list paths", "skip needs exactly one of unless-binding, unless-swarm and unless-reported", `skip outcome "nope"`} {
+	for _, want := range []string{"@docs must list paths", "skip needs exactly one of unless-binding, unless-swarm, unless-reported and unless-outcome", `skip outcome "nope"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("validate lacks %q:\n%s", want, got)
 		}
@@ -1158,8 +1158,6 @@ func TestPartialStartAfterAFailedRunWithoutTestStageCannotPublish(t *testing.T) 
 				w.leaf(lead, "reviewer", "clean")
 				w.leaf(lead, "reviewer", "clean")
 				w.leaf(lead, "reviewer", "clean")
-			} else {
-				w.leaf(lead, "style-reviewer", "done")
 			}
 			if st := w.state(); st.Status != "success" {
 				t.Fatalf("status %s (%s)", st.Status, st.Reason)

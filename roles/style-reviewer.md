@@ -29,7 +29,7 @@ structures; anything with a runtime effect.
 **The test:** could this change what the program does for any input? If yes, or if you're
 unsure, don't make it — leave it alone.
 
-You do not look for bugs, error-handling gaps, crashes or spec mismatches, and you do not look for style problems the review did not report. A finding whose fix could change behaviour you decline, and say why.
+You do not look for bugs, error-handling gaps, crashes or spec mismatches, and you do not look for style problems the review did not report. A finding whose fix could change behaviour you leave alone, and say why.
 
 ## Rules
 
@@ -59,7 +59,7 @@ You may run the formatter and the bound `@build` to check that your edits didn't
 
 ## Report
 
-Dense: the compile result (if you changed anything), and per file which findings you applied and which you declined (a behaviour risk) with the reason. Declined findings are left alone and the lead takes nothing from you to rule on.
+Dense: the compile result (if you changed anything), and per file which findings you applied and which you did not (a behaviour risk) with the reason. Findings not applied are left alone and the lead takes nothing from you to rule on.
 
 ```starship-report
 outcome: done

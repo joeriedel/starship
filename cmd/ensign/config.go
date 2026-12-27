@@ -166,12 +166,20 @@ type Parallel struct {
 	Max int `yaml:"max" json:"max,omitempty"`
 }
 
-// StageSkip says a stage is not run unless a binding declares paths, unless an earlier stage over assignments ran a swarm, or unless some dispatch in the run reported a report field; the stage then takes Outcome's transition.
+// StageSkip says a stage is not run unless a binding declares paths, unless an earlier stage over assignments ran a swarm, unless some dispatch since the stage last ran reported a report field, or unless an earlier stage's latest visit ended with an outcome; the stage then takes Outcome's transition.
 type StageSkip struct {
 	UnlessBinding  string `yaml:"unless-binding" json:"unless_binding,omitempty"`
 	UnlessSwarm    string `yaml:"unless-swarm" json:"unless_swarm,omitempty"`
 	UnlessReported string `yaml:"unless-reported" json:"unless_reported,omitempty"`
-	Outcome        string `yaml:"outcome" json:"outcome"`
+	// UnlessOutcome skips the stage unless the named earlier stage's latest visit in this run ended with the named outcome.
+	UnlessOutcome *OutcomeRef `yaml:"unless-outcome" json:"unless_outcome,omitempty"`
+	Outcome       string      `yaml:"outcome" json:"outcome"`
+}
+
+// OutcomeRef names an outcome of a stage.
+type OutcomeRef struct {
+	Stage   string `yaml:"stage" json:"stage"`
+	Outcome string `yaml:"outcome" json:"outcome"`
 }
 
 type Stage struct {
@@ -1825,8 +1833,24 @@ func validate(c *Config) []string {
 						n++
 					}
 				}
+				if s.Skip.UnlessOutcome != nil {
+					n++
+				}
 				if n != 1 {
-					add("%s: skip needs exactly one of unless-binding, unless-swarm and unless-reported", at)
+					add("%s: skip needs exactly one of unless-binding, unless-swarm, unless-reported and unless-outcome", at)
+				}
+				if u := s.Skip.UnlessOutcome; u != nil {
+					var from *Stage
+					for _, x := range list[:i] {
+						if x.ID == u.Stage {
+							from = x
+						}
+					}
+					if from == nil {
+						add("%s: unless-outcome stage %q is not an earlier stage at this level", at, u.Stage)
+					} else if _, ok := from.Outcomes.find(u.Outcome); !ok {
+						add("%s: unless-outcome %q is not an outcome of stage %q", at, u.Outcome, u.Stage)
+					}
 				}
 				if s.Skip.UnlessSwarm != "" {
 					swarm := false

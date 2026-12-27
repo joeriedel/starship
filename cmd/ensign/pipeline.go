@@ -42,10 +42,23 @@ func (m *machine) enter(scope, id string) {
 		m.apply(scope, s, s.Skip.Outcome)
 	} else if s.Skip != nil && s.Skip.UnlessReported != "" && len(m.st.reportedSince(id, s.Skip.UnlessReported)) == 0 {
 		m.apply(scope, s, s.Skip.Outcome)
+	} else if s.Skip != nil && s.Skip.UnlessOutcome != nil && m.st.lastOutcome(s.Skip.UnlessOutcome.Stage) != s.Skip.UnlessOutcome.Outcome {
+		m.apply(scope, s, s.Skip.Outcome)
 	} else if s.Parallel != nil && s.Parallel.Empty != "" && len(s.Dimensions) == 0 {
 		m.st.log("empty", id, "", "no items; takes "+s.Parallel.Empty)
 		m.apply(scope, s, s.Parallel.Empty)
 	}
+}
+
+// lastOutcome is the outcome the run's latest visit of stage ended with, or "" if it has none.
+func (st *State) lastOutcome(stage string) string {
+	for i := len(st.History) - 1; i >= 0; i-- {
+		if h := st.History[i]; h.Kind == "outcome" && h.Stage == stage {
+			out, _, _ := strings.Cut(h.Detail, " → ")
+			return out
+		}
+	}
+	return ""
 }
 
 // reportedSince lists the lines of a report field from dispatches that finished after the run's last finished dispatch of stage, with the dispatch each came from.

@@ -206,3 +206,44 @@ func TestValidEventDimensionKey(t *testing.T) {
 		}
 	}
 }
+
+func TestUnlessOutcomeValidation(t *testing.T) {
+	ok := Outcomes{{Name: "a", Then: Transition{Finish: "success"}}}
+	review := Outcomes{{Name: "x", Then: Transition{Next: true}}, {Name: "y", Then: Transition{Next: true}}}
+	for name, c := range map[string]struct {
+		skip *StageSkip
+		want string
+	}{
+		"fine":    {&StageSkip{UnlessOutcome: &OutcomeRef{Stage: "first", Outcome: "x"}, Outcome: "a"}, ""},
+		"both":    {&StageSkip{UnlessOutcome: &OutcomeRef{Stage: "first", Outcome: "x"}, UnlessReported: "rule", Outcome: "a"}, "exactly one of"},
+		"unknown": {&StageSkip{UnlessOutcome: &OutcomeRef{Stage: "nope", Outcome: "x"}, Outcome: "a"}, `unless-outcome stage "nope" is not an earlier stage`},
+		"later":   {&StageSkip{UnlessOutcome: &OutcomeRef{Stage: "last", Outcome: "x"}, Outcome: "a"}, `unless-outcome stage "last" is not an earlier stage`},
+		"badout":  {&StageSkip{UnlessOutcome: &OutcomeRef{Stage: "first", Outcome: "z"}, Outcome: "a"}, `unless-outcome "z" is not an outcome of stage "first"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stages := []*Stage{
+				{ID: "first", Role: "coder", Outcomes: review},
+				{ID: "s", Role: "coder", Outcomes: ok, Skip: c.skip},
+				{ID: "last", Role: "coder", Outcomes: ok},
+			}
+			got := strings.Join(validate(&Config{ControlPlane: repoRoot(t), Pipeline: &Pipeline{Stages: stages}}), "\n")
+			if c.want == "" && strings.Contains(got, "unless-outcome") || c.want != "" && !strings.Contains(got, c.want) {
+				t.Errorf("want %q in:\n%s", c.want, got)
+			}
+		})
+	}
+}
+
+func TestCleanReviewSkipsStyleApplyWhenTestStageIsRemoved(t *testing.T) {
+	w := newWorld(t)
+	w.noTestStage()
+	lead := w.startLead()
+	w.leaf(lead, "coder", "compiled")
+	for range 3 {
+		w.reviewBranch(lead, report("clean"))
+	}
+	st := w.state()
+	if st.Scopes["run"].Stage == "style-apply" || st.Scopes["run"].Stage == "test" || st.Spent["coder-loop"] != 1 {
+		t.Fatalf("clean review without a test stage: stage %s coder-loop %d", st.Scopes["run"].Stage, st.Spent["coder-loop"])
+	}
+}
