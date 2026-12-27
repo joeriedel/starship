@@ -42,7 +42,7 @@ func (w *world) toTest(lead string) {
 	w.leaf(lead, "coder", "compiled")
 	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "reviewer", "clean")
-	w.leaf(lead, "style-reviewer", "done")
+	w.leaf(lead, "reviewer", "clean")
 }
 
 // runStage runs `ensign run-stage` for the world's run, as the lead's background command would.
@@ -700,12 +700,12 @@ cross-location:
 	return w
 }
 
-// toTestOneReview is toTest for a fixture whose project does not append review dimensions: the review stage takes one reviewer.
+// toTestOneReview is toTest for a fixture whose project does not append review dimensions: the review stage takes two reviewers (correctness and style).
 func (w *world) toTestOneReview(lead string) {
 	w.t.Helper()
 	w.leaf(lead, "coder", "compiled")
 	w.leaf(lead, "reviewer", "clean")
-	w.leaf(lead, "style-reviewer", "done")
+	w.leaf(lead, "reviewer", "clean")
 }
 
 func (w *world) sideFolder(loc string) string {
@@ -1378,12 +1378,13 @@ func TestNextTakesNoReportFromAnEarlierRound(t *testing.T) {
 	w := newWorld(t)
 	lead := w.startLead()
 	w.leaf(lead, "coder", "compiled")
-	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "reviewer", "findings")
+	w.leaf(lead, "reviewer", "clean")
+	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "coder", "compiled")
 	w.leaf(lead, "reviewer", "clean")
 	if got := w.next(); strings.Contains(got, agentReportsNote) || strings.Contains(got, "finished:") {
-		t.Fatalf("the second round has one reviewer to dispatch: %s", got)
+		t.Fatalf("the second round has reviewers still to dispatch: %s", got)
 	}
 	if id, why := w.spawn(lead, "orchestrator", "reviewer"); id == "" {
 		t.Fatalf("spawning the second round's reviewer was refused: %s", why)

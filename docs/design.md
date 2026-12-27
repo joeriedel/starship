@@ -97,7 +97,7 @@ bridge session
 run (the coding pipeline; starship's project uses the github-pr extension)
   │  run.start      the checkout moves to the task's branch, task/<name>
   │  code ⇄ review  reviewers include the `public` focus: nothing from a private context
-  │  style
+  │  style-apply   style-only review findings are applied in place (skipped when review is clean)
   │  (commit)       the run's changes are committed on the task branch
   │  test           plain: push the branch and wait for CI on that commit
   │  run passed     the tested commit waits on the task branch
@@ -163,7 +163,7 @@ Three kinds, kept separate:
 | Kind | Answers | Example |
 |---|---|---|
 | **binding** | what does X mean here? | `@build` → `go build ./...` |
-| **pipeline** | what runs, in what order? | code ⇄ review → style → test → docs |
+| **pipeline** | what runs, in what order? | code ⇄ review → style-apply → test → docs |
 | **event** | what else happens when Y occurs? | after `test`, post a summary |
 
 Every layer may supply all three.
@@ -495,11 +495,15 @@ stages:
       - id: review
         role: reviewer
         parallel: { over: dimensions, join: all }
-        dimensions: [correctness]
+        dimensions: [correctness, style]
+        dimension-outcomes:           # the outcomes each branch may report; * is every other dimension
+          style: [style-findings, clean]
+          "*":   [findings, clean]
         outcomes:                     # precedence order: the join takes the first one any branch reported
-          findings: { goto: code }
-          clean:    next
-      - id: style
+          findings:       { goto: code }
+          style-findings: next
+          clean:          { goto: test }
+      - id: style-apply
         role: style-reviewer
         outcomes:
           done: next
@@ -574,7 +578,7 @@ pipelines:
       - insert: { before: test, stage: { id: migrations, role: tester,
                   brief: briefs/migrations.md,
                   outcomes: { fail: { goto: code }, pass: next } } }
-      - remove: style
+      - remove: style-apply
       - set:    { budgets.test: 1 }
       - set:    { on-exhausted.test: { ask-user: "test budget spent — another cycle?" } }
 
@@ -647,6 +651,10 @@ Two older layouts of the mail records are converted by `ensign` itself (`migrate
 
 Review is the coding pipeline's fan-out stage; the curation and style-generation pipelines fan out too. A stage with `parallel` dispatches one agent per entry in the list named by `over`, all on the same commit, and joins their outcomes. `over` is `dimensions` (the stage's own list), `pending-skills`, `pending-documents`, `unprocessed-sources` or `assignments`.
 
+The coding pipeline's review has two default dimensions, `correctness` and `style`, each read-only. `dimension-outcomes` (only on a stage over `dimensions`) limits the outcomes a branch may report: it maps a dimension, or `*` for every dimension not named, to a subset of the stage's outcomes; a dimension a project appends falls under `*`. Names the stage no longer has are ignored (a layer that sets the stage's `dimensions` or `outcomes` stays valid), and a list left with none of the stage's outcomes allows them all. A report outside the branch's list is refused, and the report instructions list only the branch's outcomes. In coding, `style` reports `style-findings` or `clean` and every other dimension `findings` or `clean`. A style finding is `path:line`, the rule or convention it breaks and a behaviour-preserving fix, with no failure scenario (the failure-scenario rule is for every other focus), and the lead rules on it by whether it breaks a stated rule; the join takes the first outcome in the stage's order that any branch reported, so `findings` beats `style-findings` beats `clean`. On `findings` the run goes back to code (spending coder-loop) and the orchestrator puts the style findings into the coder briefs too. On `style-findings` alone the `style-apply` stage (the `style-reviewer` role, behaviour-preserving edits only) applies the reported findings, not new ones, and the run goes on to test with no coder-loop spend. On `clean` the run goes straight to test, skipping `style-apply`.
+
+An event key `stage.before:<stage>/<dimension>` fires its augments only on that dimension's branch; `stage.before:<stage>` augments go to every branch. `stage.after:<stage>/<dimension>` fires when that branch's report is recorded, with the branch's dispatch, before the join; `stage.after:<stage>` fires once the stage's join is complete.
+
 `assignments` is the coding pipeline's code stage (`parallel: { over: assignments, join: all, max: 5 }`). Its branches are chosen by the lead, not the driver: `max` (at least 1, refused with any other `over`) is the most coders the lead may use at once, and the lead picks the count k, 1 to `max`. Each coder's brief starts with the line `assignment: <i> of <k>`; a brief without it counts as `assignment: 1 of 1`. PreToolUse denies a k above `max`, an i out of range, a k that differs from the one the round's first dispatch fixed, an i already dispatched, and a dispatch beyond k. With k > 1 each coder's prompt gets a note that it is assignment i of k, edits only its assigned files, and does not run the compile binding (overriding the coder role's compile gate for that dispatch only); with k = 1 nothing is added and the coder compiles as before. `dimensions` and `empty` are refused with `assignments`. `ensign next` says to dispatch 1 to `max` agents, one per assignment, and while they run reports "n of k coder agents still running". A project or task overrides the count with the stage set op, e.g. `set: { stage: code, parallel: { over: assignments, join: all, max: 3 } }`.
 
 ```yaml
@@ -676,7 +684,7 @@ Review is the coding pipeline's fan-out stage; the curation and style-generation
   of the join spends as usual.
 - **Reviewers are read-only**, so branches can't conflict in the workspace.
 - **A stage may take an outcome with no dispatch.** `parallel.empty` names one of the stage's outcomes, which the stage takes, with no dispatch, when its list has no items. `empty` cannot be used with `over: dimensions`, and `--start` refuses a stage with `empty` set and no items. A run whose every `empty` stage has no items fails with the usual "nothing to do" reason, so `document-curate` with no pending proposals still fails with "no declared document has pending proposals to curate".
-- **A stage may be skipped after a swarm.** `skip: { unless-swarm: <stage>, outcome: <o> }` takes the outcome, with no note, when the named stage's last round used exactly one coder. A skip takes exactly one of `unless-binding` or `unless-swarm`, and `unless-swarm` must name an earlier stage at the same level with `over: assignments`.
+- **A stage may be skipped after a swarm.** `skip: { unless-swarm: <stage>, outcome: <o> }` takes the outcome, with no note, when the named stage's last round used exactly one coder. A skip takes exactly one of `unless-binding`, `unless-swarm` or `unless-reported`, and `unless-swarm` must name an earlier stage at the same level with `over: assignments`. `unless-reported: <field>` takes the outcome, with no note, when no dispatch in the run has a line of that report field (`style-learning` skips `curate` this way when no `rule` was reported).
 - **A stage may be advisory.** `advisory: <outcome>` on a stage names an outcome (not an error) that a dispatch takes in place of any failure to report or to start, with no stop budget spent and no retry, so the join goes on and the run does not fail. `ensign run stop` during an advisory stage takes that outcome on the outstanding dispatches, so their partial results are kept; if the outcome's transition finishes the run, it does so at once, even for a success, without the closing gate (§6.1), and otherwise the run is cancelled as any stop cancels it. Advisory validates on any non-lead stage, and a stop takes the advisory outcome on any such stage, parallel or not: each outstanding dispatch is completed with that outcome and noted "feedback for <dimension> is missing" (a stage that is not parallel notes its own id). A stop never moves the run on to another stage, so it always ends the run; `ensign run stop` prints "Finished run" only when the run finished with success and "Stopped run" otherwise.
 
 ### 5.5 Concurrency model
@@ -933,7 +941,7 @@ Separate from the remote guard, and following the role. For a Bash call with a n
 
 **PreToolUse (Edit, Write, NotebookEdit)**
 
-After the control-plane rule, the edit guard resolves the target path (relative paths against the call's `cwd`, symlinks followed, case folded on Windows and macOS) and allows it only inside the caller's folders (§2.1). It applies the snapshot guard first. The folders a starship role may edit come from the kinds in its `may.edit` (`caps.edits`), not from its name; a role whose block lists no kind may edit nothing, and an unreadable or invalid definition denies the edit. The kinds: `code` is the run's code folders, only in a live `code` or `style` dispatch; `docs` is the run's @docs paths, only in a live `documentation` dispatch; `run` is the run's scratch and evidence folders in a live dispatch plus the system temp folders (temp alone when the agent has no run); `secretary` is `notes/secretary/` and `notes/focal/`; `reader` is `<bridge>/reader/` and `<bridge>/.starship/downloads/<session id>/` for the session id of the hook input only (`sessionDownloads`; a missing id, an id that is not a plain file name, or a link that moves the folder out of the bridge's `.starship/` grants nothing), and only when `bridge.yaml` declares the role under `connectors:` (the check then loads `bridge.yaml` and denies when it is invalid). `secretary` is granted whether or not `reader` is declared, and does not read `bridge.yaml`, so an invalid one does not by itself deny its edit. When `secretary` or `reader` grants a folder, the agent is confined to those folders; the refusal names both of a reader's folders; when none is granted (a reader whose role is not declared) its other kinds apply. The shipped roles declare: coder and style-reviewer `[code, run]`, documentation `[docs, run]`, reader `[reader, run]`, secretary `[secretary]`. An agent type with no role file keeps the run kinds (`code`, `docs`, `run`): it may edit the code folders only in stages `code` and `style`; a `documentation` stage may edit only the run's @docs paths; any other stage may edit only its scratch and evidence folders (all of them plus the system temp folders). The snapshot guard's pinning into `reader/sources/` needs the `reader` kind (`snapshotGuard`). The session's list does not depend on the run, so it opens none; the one addition is a direct edit (§7.3), judged by `directEdit` after the other guards and only for the session (no `agent_id`). An agent's run is found as for the other hooks (`openHookRun`, which takes the run lock); a lookup error stops the call like any other hook error. A denial names the folders, says that only the Edit, Write and NotebookEdit tools are checked and that working around the guard is a failure, not a fix; the session's denial also points to `ensign help direct`. For a task with `vcs: { kind: p4 }`, the Perforce edit hook (`p4BeforeEdit`) runs after the guard allows the edit.
+After the control-plane rule, the edit guard resolves the target path (relative paths against the call's `cwd`, symlinks followed, case folded on Windows and macOS) and allows it only inside the caller's folders (§2.1). It applies the snapshot guard first. The folders a starship role may edit come from the kinds in its `may.edit` (`caps.edits`), not from its name; a role whose block lists no kind may edit nothing, and an unreadable or invalid definition denies the edit. The kinds: `code` is the run's code folders, only in a live `code`, `gather` or `style-apply` dispatch; `docs` is the run's @docs paths, only in a live `documentation` dispatch; `run` is the run's scratch and evidence folders in a live dispatch plus the system temp folders (temp alone when the agent has no run); `secretary` is `notes/secretary/` and `notes/focal/`; `reader` is `<bridge>/reader/` and `<bridge>/.starship/downloads/<session id>/` for the session id of the hook input only (`sessionDownloads`; a missing id, an id that is not a plain file name, or a link that moves the folder out of the bridge's `.starship/` grants nothing), and only when `bridge.yaml` declares the role under `connectors:` (the check then loads `bridge.yaml` and denies when it is invalid). `secretary` is granted whether or not `reader` is declared, and does not read `bridge.yaml`, so an invalid one does not by itself deny its edit. When `secretary` or `reader` grants a folder, the agent is confined to those folders; the refusal names both of a reader's folders; when none is granted (a reader whose role is not declared) its other kinds apply. The shipped roles declare: coder and style-reviewer `[code, run]`, documentation `[docs, run]`, reader `[reader, run]`, secretary `[secretary]`. An agent type with no role file keeps the run kinds (`code`, `docs`, `run`): it may edit the code folders only in stages `code`, `gather` and `style-apply`; a `documentation` stage may edit only the run's @docs paths; any other stage may edit only its scratch and evidence folders (all of them plus the system temp folders). The snapshot guard's pinning into `reader/sources/` needs the `reader` kind (`snapshotGuard`). The session's list does not depend on the run, so it opens none; the one addition is a direct edit (§7.3), judged by `directEdit` after the other guards and only for the session (no `agent_id`). An agent's run is found as for the other hooks (`openHookRun`, which takes the run lock); a lookup error stops the call like any other hook error. A denial names the folders, says that only the Edit, Write and NotebookEdit tools are checked and that working around the guard is a failure, not a fix; the session's denial also points to `ensign help direct`. For a task with `vcs: { kind: p4 }`, the Perforce edit hook (`p4BeforeEdit`) runs after the guard allows the edit.
 
 The control-plane rule, the edit guard and the connector writes rule (`writesStateEdit`) each judge the path (`file_path`, else `notebook_path`) as Claude Code's tools expand it (trimmed, `~` from home, and on Windows `/c/...` as `C:/...`; the one expansion Read, Write, Edit and NotebookEdit share, which a hook gets already applied except in diskless sessions, where it gets the raw path), once, on every platform. On Windows they also refuse up front the spellings that survive expansion (a device or stream path, a drive-relative or a rooted path with no drive), asking for the full `C:\...` path. A `/c/...` path, or a drive path with a leading space, is not refused for its spelling; it is judged where it lands. On Windows a UNC path isn't refused outright, since a workspace may live on a share: the control-plane rule refuses it when the pinned folder's last two path segments (a drive excluded, trailing dots and spaces dropped, case folded) appear in it one after the other, and the edit guard resolves every target in its expanded form for its folder checks, as `writesStateEdit` does to tell a UNC path and resolve its target. This is by name alone, as a share can name any folder, so a share that aliases a folder under another name isn't caught.
 
@@ -1229,7 +1237,7 @@ events:
 
 ## 9. Extension: `style-learning`
 
-A per-project style guide that learns from the style pass and from sources the user
+A per-project style guide that learns from the style review and from sources the user
 supplies, and is given to the coder so that later runs need less correcting. A project
 turns it on with `use: [style-learning]`.
 
@@ -1250,7 +1258,7 @@ contradicts `@style`.
 
 | Role | Does | Given |
 |---|---|---|
-| `style-reviewer` | fixes style in the change; reports what it changed and the rule behind each correction; raises no issues, and leaves what it can't fix safely alone | the whole guide, candidates included |
+| `style-reviewer` | applies the style findings the review reported (the style-apply stage); reports what it applied and the rule behind each, and declines, with the reason, what it can't apply safely | the whole guide, candidates included |
 | `style-generator` | reads one source; proposes the rules it supports, with evidence | that source |
 | `curator` (§4.5) | the only writer of the guide (and of skills' learned entries and declared documents) | the guide, this run's proposals, sources' trust, `@style` |
 | `coder` | — | the guide's active entries |
@@ -1265,24 +1273,30 @@ Every role with Bash that may run background shells (`coder`, `style-reviewer`, 
 pipelines:
   coding:
     ops:
-      - set:    { stage: style, outcomes: { learned: next, done: { goto: test } } }
-      - insert: { after: style, stage: { id: curate, role: curator, brief: briefs/curate-style.md,
-                  curates: style, outcomes: { updated: next, unchanged: next } } }
+      - insert: { after: style-apply, stage: { id: curate, role: curator, brief: briefs/curate-style.md,
+                  curates: style, skip: { unless-reported: rule, outcome: unchanged },
+                  outcomes: { updated: next, unchanged: next } } }
+      - set:    { stage: review, outcomes: { findings: { goto: code }, style-findings: next, clean: { goto: curate } } }
 events:
   stage.before:code:   [{ augment: "@style-guide", status: active }]
-  stage.before:style:  [{ augment: "@style-guide" }, { augment: briefs/style-reviewer.md }]
+  stage.before:review/style: [{ augment: "@style-guide" }, { augment: briefs/style-reviewer.md }]
+  stage.before:style-apply:  [{ augment: "@style-guide" }]
   stage.before:curate: [{ augment: "@style-curate-input" }]
-  stage.after:style:   [{ observe: "ensign style record" }]
+  stage.after:review/style:  [{ observe: "ensign style record" }]
 ```
 
 - An augment starting with `@` is **generated at dispatch time** from the bridge: the
   rendered guide, or the curator's input.
-- The style reviewer adds a line per correction to its report —
-  `rule: new | <rule> | <path:line — what changed>`, or `rule: hit | S12` for one the
-  guide already covers — and reports `learned` when it has any, `done` when it has none.
-  Only `learned` reaches `curate`, so a pass that teaches nothing costs nothing.
+- The review's style branch adds a line per finding to its report —
+  `rule: new | <rule> | <path:line — what is wrong>`, or `rule: hit | S12` for one the
+  guide already covers. The coder fixes a finding in a round that goes back to code, and
+  style-apply applies it otherwise, so the rule is reported at the review either way.
+  `curate` follows style-apply, and a `clean` review goes to it too; it is skipped when no
+  dispatch in the run reported a `rule` line, so a run that teaches nothing costs nothing.
+  A rule reported again in a later round for the same finding reaches the curator twice,
+  which it merges.
 - `curate` spends no budget.
-- After each style pass `ensign style record` adds a line to the guide's history (§9.6).
+- After each style review branch `ensign style record` adds a line to the guide's history (§9.6).
 
 ### 9.4 Ingesting sources and generating the guide
 
@@ -1405,7 +1419,7 @@ while the details are fresh, is what makes the journal worth reading weeks later
 line guarantees no run is missing from it. Run directories, with every agent's full
 report, stay per machine and are not committed.
 
-**A run owns its own fallout, and what keeps its goal false.** What the run's change makes wrong or stale (a comment, message, manual line or test) is part of the change, wherever it lives, even in a file the work item doesn't list: a brief's path list and out-of-scope don't bound it. So is any problem that keeps the task's goal false, however old it is and whichever file it is in. "Pre-existing" means outside the goal and not caused by the change; those problems stay out of scope and are deferred. Unrelated work, a shared interface, behaviour the item said to preserve and an unmade design decision remain a stop. Both kinds reach the coder only through the existing loops: a reviewer treats staleness the change caused, and a problem that keeps the goal false, as a finding even in an untouched file, and a test failure goes back as before. The coder and reviewer briefs state the task's goal, and a coder that can't fix a problem keeping the goal false reports `blocked`. The lead's first coder brief names the likely fallout up front. The style stage reports what it changed and raises no issues, so the lead has nothing from it to rule on. The documentation stage has no route back to the coder. A `@docs` path the change made stale, or that keeps the goal false, is not sent to the coder: it becomes a claim in the documentation brief, which also states the goal and lists each open goal-false problem outside `@docs`. The `docs` stage reports `blocked` for a goal-false problem it can't fix inside `@docs`, which ends the run in error. If the run ends without `docs` reporting `updated` or `unchanged`, a stale path is reported as unfinished fallout. If `next` reports success while a goal-false problem is still open (`docs` skipped, or it didn't report `blocked`), the lead reports `goal not met` and lists each open problem with its location under Outcome; open problems are listed there whatever the outcome. The lead's report keeps two deferred lists, unfinished fallout (the change caused it and no loop reached the coder) and pre-existing problems (outside the goal, not caused by the change), and the session relays them separately. A publish step directly behind a run lands in the run's finishing hook, before the lead reports, so a `goal not met` run has not passed and `ensign sequence halt` stops only the steps still to come.
+**A run owns its own fallout, and what keeps its goal false.** What the run's change makes wrong or stale (a comment, message, manual line or test) is part of the change, wherever it lives, even in a file the work item doesn't list: a brief's path list and out-of-scope don't bound it. So is any problem that keeps the task's goal false, however old it is and whichever file it is in. "Pre-existing" means outside the goal and not caused by the change; those problems stay out of scope and are deferred. Unrelated work, a shared interface, behaviour the item said to preserve and an unmade design decision remain a stop. Both kinds reach the coder only through the existing loops: a reviewer treats staleness the change caused, and a problem that keeps the goal false, as a finding even in an untouched file, and a test failure goes back as before. The coder and reviewer briefs state the task's goal, and a coder that can't fix a problem keeping the goal false reports `blocked`. The lead's first coder brief names the likely fallout up front. The style-apply stage reports what it applied and declined and raises no issues, so the lead has nothing from it to rule on; the style findings the review reports are ruled like any other finding. The documentation stage has no route back to the coder. A `@docs` path the change made stale, or that keeps the goal false, is not sent to the coder: it becomes a claim in the documentation brief, which also states the goal and lists each open goal-false problem outside `@docs`. The `docs` stage reports `blocked` for a goal-false problem it can't fix inside `@docs`, which ends the run in error. If the run ends without `docs` reporting `updated` or `unchanged`, a stale path is reported as unfinished fallout. If `next` reports success while a goal-false problem is still open (`docs` skipped, or it didn't report `blocked`), the lead reports `goal not met` and lists each open problem with its location under Outcome; open problems are listed there whatever the outcome. The lead's report keeps two deferred lists, unfinished fallout (the change caused it and no loop reached the coder) and pre-existing problems (outside the goal, not caused by the change), and the session relays them separately. A publish step directly behind a run lands in the run's finishing hook, before the lead reports, so a `goal not met` run has not passed and `ensign sequence halt` stops only the steps still to come.
 
 A task without code has no runs, so no run lines or accounts; its `history.md` takes dated entries (`- YYYY-MM-DD: <what happened>`), committed like any other journal change.
 

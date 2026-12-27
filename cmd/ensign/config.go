@@ -124,6 +124,31 @@ func (o Outcomes) find(name string) (Transition, bool) {
 	return Transition{}, false
 }
 
+// forDim returns the stage as the branch for dim sees it: only the outcomes that dimension may report. Names the stage no longer has are ignored, so a layer that sets the stage's dimensions or outcomes does not invalidate the list; a list left with none of the stage's outcomes allows them all.
+func (s *Stage) forDim(dim string) *Stage {
+	if dim == "" || s.DimensionOutcomes == nil {
+		return s
+	}
+	allowed, ok := s.DimensionOutcomes[dim]
+	if !ok {
+		allowed, ok = s.DimensionOutcomes["*"]
+	}
+	if !ok {
+		return s
+	}
+	c := *s
+	c.Outcomes = nil
+	for _, o := range s.Outcomes {
+		if slices.Contains(allowed, o.Name) {
+			c.Outcomes = append(c.Outcomes, o)
+		}
+	}
+	if len(c.Outcomes) == 0 {
+		return s
+	}
+	return &c
+}
+
 func (o Outcomes) names() []string {
 	var out []string
 	for _, x := range o {
@@ -141,11 +166,12 @@ type Parallel struct {
 	Max int `yaml:"max" json:"max,omitempty"`
 }
 
-// StageSkip says a stage is not run unless a binding declares paths, or unless an earlier stage over assignments ran a swarm; the stage then takes Outcome's transition.
+// StageSkip says a stage is not run unless a binding declares paths, unless an earlier stage over assignments ran a swarm, or unless some dispatch in the run reported a report field; the stage then takes Outcome's transition.
 type StageSkip struct {
-	UnlessBinding string `yaml:"unless-binding" json:"unless_binding,omitempty"`
-	UnlessSwarm   string `yaml:"unless-swarm" json:"unless_swarm,omitempty"`
-	Outcome       string `yaml:"outcome" json:"outcome"`
+	UnlessBinding  string `yaml:"unless-binding" json:"unless_binding,omitempty"`
+	UnlessSwarm    string `yaml:"unless-swarm" json:"unless_swarm,omitempty"`
+	UnlessReported string `yaml:"unless-reported" json:"unless_reported,omitempty"`
+	Outcome        string `yaml:"outcome" json:"outcome"`
 }
 
 type Stage struct {
@@ -156,8 +182,10 @@ type Stage struct {
 	Spend        string    `yaml:"spend" json:"spend,omitempty"`
 	Parallel     *Parallel `yaml:"parallel" json:"parallel,omitempty"`
 	Dimensions   []string  `yaml:"dimensions" json:"dimensions,omitempty"`
-	Outcomes     Outcomes  `yaml:"outcomes" json:"outcomes,omitempty"`
-	ReportFields []string  `yaml:"report-fields" json:"report_fields,omitempty"`
+	// DimensionOutcomes limits the outcomes a branch may report, by dimension; "*" covers every dimension not named.
+	DimensionOutcomes map[string][]string `yaml:"dimension-outcomes" json:"dimension_outcomes,omitempty"`
+	Outcomes          Outcomes            `yaml:"outcomes" json:"outcomes,omitempty"`
+	ReportFields      []string            `yaml:"report-fields" json:"report_fields,omitempty"`
 	// Skip takes the named outcome without a dispatch when the binding declares nothing.
 	Skip *StageSkip `yaml:"skip" json:"skip,omitempty"`
 	// Curates names what this stage's agents write: style, skill or document.
@@ -1544,6 +1572,9 @@ func setStageField(s *Stage, key string, val *yaml.Node, kind string) error {
 	case "dimensions":
 		s.Dimensions = nil
 		return val.Decode(&s.Dimensions)
+	case "dimension-outcomes":
+		s.DimensionOutcomes = nil
+		return val.Decode(&s.DimensionOutcomes)
 	case "report-fields":
 		s.ReportFields = nil
 		return val.Decode(&s.ReportFields)
@@ -1788,8 +1819,14 @@ func validate(c *Config) []string {
 				add("%s: role %q has no definition", at, s.Role)
 			}
 			if s.Skip != nil {
-				if (s.Skip.UnlessBinding == "") == (s.Skip.UnlessSwarm == "") {
-					add("%s: skip needs exactly one of unless-binding and unless-swarm", at)
+				n := 0
+				for _, v := range []string{s.Skip.UnlessBinding, s.Skip.UnlessSwarm, s.Skip.UnlessReported} {
+					if v != "" {
+						n++
+					}
+				}
+				if n != 1 {
+					add("%s: skip needs exactly one of unless-binding, unless-swarm and unless-reported", at)
 				}
 				if s.Skip.UnlessSwarm != "" {
 					swarm := false
@@ -1854,6 +1891,9 @@ func validate(c *Config) []string {
 						}
 					}
 				case "assignments":
+					if len(s.DimensionOutcomes) > 0 {
+						add("%s: dimension-outcomes can only be used with parallel over dimensions", at)
+					}
 					if s.Parallel.Max < 1 {
 						add("%s: parallel over assignments needs max of at least 1", at)
 					}
@@ -1973,7 +2013,13 @@ func validEvent(ev string, p *Pipeline) bool {
 	}
 	// Events on stages this pipeline doesn't have are inactive for it: a layer or extension
 	// serves several pipelines.
-	return strings.HasPrefix(ev, "stage.before:") || strings.HasPrefix(ev, "stage.after:")
+	for _, prefix := range []string{"stage.before:", "stage.after:"} {
+		if rest, ok := strings.CutPrefix(ev, prefix); ok {
+			stage, dim, has := strings.Cut(rest, "/")
+			return stage != "" && (!has || dim != "")
+		}
+	}
+	return false
 }
 
 // findFile looks for a control-plane-relative file in the bridge first, then the control plane.

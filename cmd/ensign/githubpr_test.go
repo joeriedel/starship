@@ -94,7 +94,7 @@ func (w *world) codeChange(lead, ws string) {
 	w.stop(coder, "coder", report("compiled"), false)
 	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "reviewer", "clean")
-	w.leaf(lead, "style-reviewer", "done")
+	w.leaf(lead, "reviewer", "clean")
 }
 
 func (gh *fakeGH) index(prefix string) int {

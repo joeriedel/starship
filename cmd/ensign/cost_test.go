@@ -53,15 +53,14 @@ func TestRunCostIsLoggedByStage(t *testing.T) {
 	coder, _ := w.spawn(lead, "orchestrator", "coder")
 	w.spend(coder, "claude-sonnet-5-5", 0, 50_000, 0, 0) // $0.50
 	w.stop(coder, "coder", report("compiled"), false)
-	for range 2 {
+	for range 3 {
 		r, _ := w.spawn(lead, "orchestrator", "reviewer")
 		w.spend(r, "claude-opus-5-5", 0, 10_000, 0, 0) // $0.20 each
 		w.stop(r, "reviewer", report("clean"), false)
 	}
-	w.leaf(lead, "style-reviewer", "done")
 	w.leaf(lead, "tester", "pass")
 	data, _ := os.ReadFile(filepath.Join(w.bridge, "projects/supernova/tasks/auth-refactor/history.md"))
-	want := "Cost at API prices: $1.90 — run $1.00, code $0.50, review $0.40 (2 agents)."
+	want := "Cost at API prices: $2.10 — run $1.00, code $0.50, review $0.60 (3 agents)."
 	if !strings.Contains(string(data), want) {
 		t.Fatalf("history.md should carry the cost by stage:\n%s", data)
 	}

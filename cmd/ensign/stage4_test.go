@@ -224,6 +224,74 @@ func TestValidateCuration(t *testing.T) {
 	}
 }
 
+func TestStyleLearningCurateAfterACleanReview(t *testing.T) {
+	for name, rules := range map[string]string{"reported earlier": "rule: new | Name errors err | lib.go:1 — x\n", "never reported": ""} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.project("use: [style-learning]\n")
+			lead := w.startLead()
+			w.leaf(lead, "coder", "compiled")
+			w.leaf(lead, "reviewer", "clean")
+			w.reviewBranch(lead, "```starship-report\noutcome: style-findings\nsummary: one\n"+rules+"```\n")
+			w.leaf(lead, "reviewer", "findings")
+			if st := w.state(); st.Scopes["run"].Stage != "code" {
+				t.Fatalf("findings: stage %s", st.Scopes["run"].Stage)
+			}
+			w.leaf(lead, "coder", "compiled")
+			for range 3 {
+				w.reviewBranch(lead, report("clean"))
+			}
+			want := "curate"
+			if rules == "" {
+				want = "test"
+			}
+			if st := w.state(); st.Scopes["run"].Stage != want {
+				t.Fatalf("clean review after a coder fixed the findings: stage %s, want %s", st.Scopes["run"].Stage, want)
+			}
+		})
+	}
+}
+
+func TestStyleLearningCuratesOnlyRulesReportedSinceItLastRan(t *testing.T) {
+	w := newWorld(t)
+	w.project("use: [style-learning]\n")
+	lead := w.startLead()
+	w.leaf(lead, "coder", "compiled")
+	w.reviewBranch(lead, report("clean"))
+	w.reviewBranch(lead, "```starship-report\noutcome: style-findings\nsummary: one\nrule: new | Name errors err | lib.go:1 — x\n```\n")
+	w.reviewBranch(lead, report("clean"))
+	w.leaf(lead, "style-reviewer", "done")
+	cur, _ := w.spawn(lead, "orchestrator", "curator")
+	if p := w.promptOf(cur); !strings.Contains(p, "Name errors err") {
+		t.Fatalf("the curator was not given the round-1 rule")
+	}
+	w.stop(cur, "curator", curatorMessage("entries: []\n", "", "unchanged"), false)
+	w.leaf(lead, "tester", "fail")
+	if st := w.state(); st.Scopes["run"].Stage != "code" {
+		t.Fatalf("a failed test: stage %s", st.Scopes["run"].Stage)
+	}
+	w.leaf(lead, "coder", "compiled")
+	for range 3 {
+		w.reviewBranch(lead, report("clean"))
+	}
+	if st := w.state(); st.Scopes["run"].Stage != "test" {
+		t.Fatalf("a clean pass with no new rules should skip curate, at %s", st.Scopes["run"].Stage)
+	}
+	w.leaf(lead, "tester", "fail")
+	w.leaf(lead, "coder", "compiled")
+	w.reviewBranch(lead, report("clean"))
+	w.reviewBranch(lead, "```starship-report\noutcome: style-findings\nsummary: one\nrule: new | Wrap errors | lib.go:2 — y\n```\n")
+	w.reviewBranch(lead, report("clean"))
+	w.leaf(lead, "style-reviewer", "done")
+	if st := w.state(); st.Scopes["run"].Stage != "curate" {
+		t.Fatalf("new rules should run curate again, at %s", st.Scopes["run"].Stage)
+	}
+	cur, _ = w.spawn(lead, "orchestrator", "curator")
+	if p := w.promptOf(cur); !strings.Contains(p, "Wrap errors") || strings.Contains(p, "Name errors err | lib.go") {
+		t.Errorf("the curator should get only the new rule")
+	}
+}
+
 func TestStyleLearningInACodingRun(t *testing.T) {
 	w := newWorld(t)
 	write(t, styleGuideFile(w.bridge, "supernova"), "entries:\n  - id: S1\n    status: active\n    text: Name errors err.\n    hits: 2\n    evidence: [x]\n  - id: S2\n    status: candidate\n    text: Prefer early returns.\n    hits: 1\n    evidence: [y]\n")
@@ -236,19 +304,27 @@ func TestStyleLearningInACodingRun(t *testing.T) {
 	}
 	w.stop(coder, "coder", report("compiled"), false)
 	w.leaf(lead, "reviewer", "clean")
-	w.leaf(lead, "reviewer", "clean")
-	style, _ := w.spawn(lead, "orchestrator", "style-reviewer")
-	if p := w.promptOf(style); !strings.Contains(p, "Prefer early returns.") || !strings.Contains(p, "rule: hit | S12") {
-		t.Errorf("the style reviewer should get every rule and the rule-reporting brief")
+	styleReview, _ := w.spawn(lead, "orchestrator", "reviewer")
+	if p := w.promptOf(styleReview); !strings.Contains(p, "Prefer early returns.") || !strings.Contains(p, "rule: hit | S12") {
+		t.Errorf("the style review branch should get every rule and the rule-reporting brief")
 	}
-	learned := "Fixed.\n\n```starship-report\noutcome: learned\nsummary: two fixes\nrule: hit | S2\nrule: new | Wrap errors with context | lib.go:12 — added context\n```\n"
-	w.stop(style, "style-reviewer", learned, false)
-	if st := w.state(); st.Scopes["run"].Stage != "curate" {
-		t.Fatalf("learned should go to curate, at %s", st.Scopes["run"].Stage)
-	}
+	learned := "Style.\n\n```starship-report\noutcome: style-findings\nsummary: two findings\nrule: hit | S2\nrule: new | Wrap errors with context | lib.go:12 — missing context\n```\n"
+	w.stop(styleReview, "reviewer", learned, false)
 	h := loadStyleHistory(w.bridge, "supernova")
 	if len(h.Passes) != 3 || h.Passes[2].New != 1 || strings.Join(h.Passes[2].Hits, ",") != "S2" || h.Passes[2].Task != "supernova/auth-refactor" {
 		t.Fatalf("the style pass was not recorded: %+v", h.Passes)
+	}
+	w.leaf(lead, "reviewer", "clean")
+	if st := w.state(); st.Scopes["run"].Stage != "style-apply" {
+		t.Fatalf("style-findings alone should go to style-apply, at %s", st.Scopes["run"].Stage)
+	}
+	style, _ := w.spawn(lead, "orchestrator", "style-reviewer")
+	if p := w.promptOf(style); !strings.Contains(p, "Prefer early returns.") || strings.Contains(p, "rule: hit | S12") {
+		t.Errorf("the style-apply stage should get every rule and not the rule-reporting brief")
+	}
+	w.stop(style, "style-reviewer", report("done"), false)
+	if st := w.state(); st.Scopes["run"].Stage != "curate" {
+		t.Fatalf("style-apply should go to curate, at %s", st.Scopes["run"].Stage)
 	}
 	cur, _ := w.spawn(lead, "orchestrator", "curator")
 	p := w.promptOf(cur)

@@ -149,8 +149,9 @@ func TestFindingsStartNewSwarmRound(t *testing.T) {
 		w.finish(id, "coder", "compiled")
 	}
 	w.leaf(lead, "coder", "compiled")
-	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "reviewer", "findings")
+	w.leaf(lead, "reviewer", "clean")
+	w.leaf(lead, "reviewer", "clean")
 	st := w.state()
 	if st.Scopes["run"].Stage != "code" || st.Spent["coder-loop"] != 2 || st.Scopes["run"].Rounds["code"] != 0 {
 		t.Fatalf("after findings: stage %s coder-loop %d rounds %v", st.Scopes["run"].Stage, st.Spent["coder-loop"], st.Scopes["run"].Rounds)

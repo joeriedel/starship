@@ -236,7 +236,7 @@ func TestP4TaskWithGitCatalogGetsPastRunStartAndRecords(t *testing.T) {
 				w.gateMet(w.runOfAgent(lead))
 				w.leaf(lead, "reviewer", "clean")
 				w.leaf(lead, "reviewer", "clean")
-				w.leaf(lead, "style-reviewer", "done")
+				w.leaf(lead, "reviewer", "clean")
 				w.leaf(lead, "tester", "pass")
 				if st := w.state(); st.Status != "success" {
 					t.Fatalf("status %s (%s)", st.Status, st.Reason)

@@ -2,7 +2,7 @@
 # Licensed under the MIT License. See LICENSE.
 
 name: style-learning
-summary: A per-project style guide, learned from the style pass and from sources you choose, and given to the coder so later runs need less correcting.
+summary: A per-project style guide, learned from the style review and from sources you choose, and given to the coder so later runs need less correcting.
 
 help:
   - say: '"learn our style from <file, folder or link>"'
@@ -21,12 +21,14 @@ help:
 pipelines:
   coding:
     ops:
-      - set:    { stage: style, outcomes: { learned: next, done: { goto: test } } }
-      - insert: { after: style, stage: { id: curate, role: curator, brief: briefs/curate-style.md, curates: style,
+      - insert: { after: style-apply, stage: { id: curate, role: curator, brief: briefs/curate-style.md, curates: style,
+                  skip: { unless-reported: rule, outcome: unchanged },
                   outcomes: { updated: next, unchanged: next } } }
+      - set:    { stage: review, outcomes: { findings: { goto: code }, style-findings: next, clean: { goto: curate } } }
 
 events:
   stage.before:code:   [{ augment: "@style-guide", status: active }]
-  stage.before:style:  [{ augment: "@style-guide" }, { augment: briefs/style-reviewer.md }]
+  stage.before:review/style: [{ augment: "@style-guide" }, { augment: briefs/style-reviewer.md }]
+  stage.before:style-apply:  [{ augment: "@style-guide" }]
   stage.before:curate: [{ augment: "@style-curate-input" }]
-  stage.after:style:   [{ observe: "ensign style record" }]
+  stage.after:review/style:  [{ observe: "ensign style record" }]

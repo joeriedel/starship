@@ -218,7 +218,7 @@ func TestAgentsOfAFinishedRunAreDeniedEveryTool(t *testing.T) {
 	}
 	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "reviewer", "clean")
-	w.leaf(lead, "style-reviewer", "done")
+	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "tester", "pass")
 	run := w.state().Run
 	check := func(when string) {
@@ -337,7 +337,7 @@ func TestExhaustedBudgetFinishingSuccessWaitsAtTheGate(t *testing.T) {
 	w.leaf(lead, "coder", "compiled")
 	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "reviewer", "clean")
-	w.leaf(lead, "style-reviewer", "done")
+	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "tester", "fail")
 	st := w.state()
 	if st.Status != "running" || !st.atGate() {
@@ -472,7 +472,7 @@ func TestSessionIsToldOnceOfShellJobsLeftRunning(t *testing.T) {
 	w.holdGate = true
 	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "reviewer", "clean")
-	w.leaf(lead, "style-reviewer", "done")
+	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "tester", "pass")
 	w.holdGate = false
 	run := w.state().Run

@@ -90,6 +90,7 @@ func TestGitCatalog(t *testing.T) {
 	// Review finds something; the next pass leaves a stray file behind.
 	w.leaf(lead, "reviewer", "findings")
 	w.leaf(lead, "reviewer", "clean")
+	w.leaf(lead, "reviewer", "clean")
 	coder, _ = w.spawn(lead, "orchestrator", "coder")
 	write(t, filepath.Join(ws, "lib.txt"), "one\ntwo\nthree\n")
 	write(t, filepath.Join(ws, "stray.txt"), "oops\n")
@@ -154,7 +155,7 @@ func TestHandlersAndAugments(t *testing.T) {
 	write(t, filepath.Join(w.bridge, "projects/supernova/note.md"), "PROJECT-NOTE\n")
 	w.project(`events:
   stage.before:code: [{ augment: note.md }, { observe: "exit 3" }]
-  stage.after:style: [{ require: "echo styled > styled.txt" }]
+  stage.after:review: [{ require: "echo styled > styled.txt" }]
   run.finish:success: [{ observe: "echo ok > finished.txt" }]
 `)
 	lead := w.startLead()
@@ -171,9 +172,9 @@ func TestHandlersAndAugments(t *testing.T) {
 	w.stop("agent02", "coder", report("compiled"), false)
 	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "reviewer", "clean")
-	w.leaf(lead, "style-reviewer", "done")
+	w.leaf(lead, "reviewer", "clean")
 	if _, err := os.Stat(filepath.Join(ws, "styled.txt")); err != nil {
-		t.Errorf("stage.after:style require did not run")
+		t.Errorf("stage.after:review require did not run")
 	}
 	w.leaf(lead, "tester", "pass")
 	if st := w.state(); st.Status != "success" {
@@ -237,7 +238,7 @@ func TestAskUserAndResume(t *testing.T) {
 	w.leaf(lead, "coder", "compiled")
 	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "reviewer", "clean")
-	w.leaf(lead, "style-reviewer", "done")
+	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "tester", "fail") // test budget exhausted → ask
 	st := w.state()
 	if st.Status != "ask-user" || st.Reason != "another cycle?" || st.Resume == nil || st.Resume.Stage != "code" {
@@ -449,7 +450,7 @@ func TestRunIsLoggedInTheJournal(t *testing.T) {
 	w.stop(coder, "coder", report("compiled"), false)
 	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "reviewer", "clean")
-	w.leaf(lead, "style-reviewer", "done")
+	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "tester", "pass")
 	st := w.state()
 	if st.Status != "success" {
@@ -483,7 +484,7 @@ func TestRunEntryListsEachChangedFileOnce(t *testing.T) {
 	}
 	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "reviewer", "clean")
-	w.leaf(lead, "style-reviewer", "done")
+	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "tester", "pass")
 	if st := w.state(); st.Status != "success" {
 		t.Fatalf("status %s (%s)", st.Status, st.Reason)
@@ -1308,7 +1309,7 @@ func TestResumeBudgetOldLoopName(t *testing.T) {
 	w.leaf(lead, "coder", "compiled")
 	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "reviewer", "clean")
-	w.leaf(lead, "style-reviewer", "done")
+	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "tester", "fail")
 	var out bytes.Buffer
 	if err := cmdResume([]string{"--answer", "yes", "--budget", "test=1", "--budget", "loop=2"}, &out); err != nil {

@@ -40,10 +40,36 @@ func (m *machine) enter(scope, id string) {
 		m.apply(scope, s, s.Skip.Outcome)
 	} else if s.Skip != nil && s.Skip.UnlessSwarm != "" && sc.Rounds[s.Skip.UnlessSwarm] == 1 {
 		m.apply(scope, s, s.Skip.Outcome)
+	} else if s.Skip != nil && s.Skip.UnlessReported != "" && len(m.st.reportedSince(id, s.Skip.UnlessReported)) == 0 {
+		m.apply(scope, s, s.Skip.Outcome)
 	} else if s.Parallel != nil && s.Parallel.Empty != "" && len(s.Dimensions) == 0 {
 		m.st.log("empty", id, "", "no items; takes "+s.Parallel.Empty)
 		m.apply(scope, s, s.Parallel.Empty)
 	}
+}
+
+// reportedSince lists the lines of a report field from dispatches that finished after the run's last finished dispatch of stage, with the dispatch each came from.
+func (st *State) reportedSince(stage, field string) []reportedLine {
+	last := 0
+	for _, d := range st.Dispatches {
+		if d.Stage == stage {
+			last = max(last, d.FinishedSeq)
+		}
+	}
+	var out []reportedLine
+	for _, d := range st.Dispatches {
+		if d.FinishedSeq > last {
+			for _, line := range d.Fields[field] {
+				out = append(out, reportedLine{d, line})
+			}
+		}
+	}
+	return out
+}
+
+type reportedLine struct {
+	From *Dispatch
+	Line string
 }
 
 // skipReason says why a stage with an unless-binding skip rule is not run, or "" if it runs. An unless-swarm rule depends on the run's rounds and is applied by enter.

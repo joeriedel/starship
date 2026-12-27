@@ -120,7 +120,8 @@ func editGuard(bridge string, in *HookInput, goos string) (reason, warning strin
 			}
 			if d := callerDispatch(r, in); d != nil {
 				who = "this " + d.Role
-				codeStage := !d.Done && (d.Stage == "code" || d.Stage == "gather" || d.Stage == "style")
+				// "style" is the stage id a run whose snapshot predates style-apply still carries.
+				codeStage := !d.Done && (d.Stage == "code" || d.Stage == "gather" || d.Stage == "style-apply" || d.Stage == "style")
 				if codeStage && may("code") {
 					lead = runCodeFolders(r)
 				} else if !codeStage && !d.Done && d.Role == "documentation" && may("docs") {

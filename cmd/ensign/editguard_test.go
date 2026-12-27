@@ -154,6 +154,7 @@ func TestEditGuardBridgeYAMLStyleReviewer(t *testing.T) {
 	}
 	w.stop(coder, "coder", report("compiled"), false)
 	w.leaf(lead, "reviewer", "clean")
+	w.leaf(lead, "reviewer", "style-findings")
 	w.leaf(lead, "reviewer", "clean")
 	style, why := w.spawn(lead, "orchestrator", "style-reviewer")
 	if style == "" {

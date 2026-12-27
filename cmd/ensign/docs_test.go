@@ -203,7 +203,7 @@ func TestDocsPathProblems(t *testing.T) {
 		Stages: []*Stage{{ID: "s", Role: "coder", Outcomes: Outcomes{{Name: "a", Then: Transition{Finish: "success"}}}, Skip: &StageSkip{Outcome: "nope"}}},
 	}}
 	got := strings.Join(validate(c), "\n")
-	for _, want := range []string{"@docs must list paths", "skip needs exactly one of unless-binding and unless-swarm", `skip outcome "nope"`} {
+	for _, want := range []string{"@docs must list paths", "skip needs exactly one of unless-binding, unless-swarm and unless-reported", `skip outcome "nope"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("validate lacks %q:\n%s", want, got)
 		}
@@ -294,7 +294,7 @@ func TestGithubPRFailedThenPassedTestRecordsHead(t *testing.T) {
 	w.stop(coder, "coder", report("compiled"), false)
 	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "reviewer", "clean")
-	w.leaf(lead, "style-reviewer", "done")
+	w.leaf(lead, "reviewer", "clean")
 	if why, _ := w.runStage(); !strings.Contains(why, "Outcome: pass") {
 		t.Fatalf("the retried test should pass: %s", why)
 	}
@@ -440,7 +440,7 @@ func (w *world) codeToDocs(lead, ws, coderMsg string) {
 	}
 	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "reviewer", "clean")
-	w.leaf(lead, "style-reviewer", "done")
+	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "tester", "pass")
 }
 
@@ -1132,7 +1132,7 @@ func TestFullRunWithoutTestStageStillRecordsAndPublishes(t *testing.T) {
 	w.stop(coder, "coder", coderReport("compiled", "lib.txt"), false)
 	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "reviewer", "clean")
-	w.leaf(lead, "style-reviewer", "done")
+	w.leaf(lead, "reviewer", "clean")
 	if st := w.state(); st.Status != "success" {
 		t.Fatalf("status %s (%s)", st.Status, st.Reason)
 	}
@@ -1143,7 +1143,7 @@ func TestFullRunWithoutTestStageStillRecordsAndPublishes(t *testing.T) {
 }
 
 func TestPartialStartAfterAFailedRunWithoutTestStageCannotPublish(t *testing.T) {
-	for _, start := range []string{"review", "style"} {
+	for _, start := range []string{"review", "style-apply"} {
 		t.Run(start, func(t *testing.T) {
 			w, ws, remote, _ := githubWorld(t, "success", localTest)
 			w.noTestStage()
@@ -1157,8 +1157,10 @@ func TestPartialStartAfterAFailedRunWithoutTestStageCannotPublish(t *testing.T) 
 			if start == "review" {
 				w.leaf(lead, "reviewer", "clean")
 				w.leaf(lead, "reviewer", "clean")
+				w.leaf(lead, "reviewer", "clean")
+			} else {
+				w.leaf(lead, "style-reviewer", "done")
 			}
-			w.leaf(lead, "style-reviewer", "done")
 			if st := w.state(); st.Status != "success" {
 				t.Fatalf("status %s (%s)", st.Status, st.Reason)
 			}
@@ -1195,7 +1197,7 @@ func TestExplicitStartAtFirstStageWithoutTestStageRecordsAndPublishes(t *testing
 	w.leaf(lead, "coder", "compiled")
 	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "reviewer", "clean")
-	w.leaf(lead, "style-reviewer", "done")
+	w.leaf(lead, "reviewer", "clean")
 	if st := w.state(); st.Status != "success" {
 		t.Fatalf("status %s (%s)", st.Status, st.Reason)
 	}

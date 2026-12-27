@@ -66,7 +66,7 @@ func styleGuideFile(bridge, project string) string {
 	return filepath.Join(styleDir(bridge, project), "learned.yaml")
 }
 
-// StyleRecord is one style pass, as kept in the project's committed style history. The
+// StyleRecord is one style review, as kept in the project's committed style history. The
 // run directories are per machine; the history goes with the bridge.
 type StyleRecord struct {
 	Run  string   `yaml:"run"`
@@ -90,10 +90,10 @@ func loadStyleHistory(bridge, project string) StyleHistory {
 	return h
 }
 
-// styleRecord appends the style pass that just finished to the project's history.
+// styleRecord appends the style review branch that just reported to the project's history.
 func styleRecord(r *RunFiles, d *Dispatch) error {
 	if d == nil || r.Snap.Project == "" {
-		return fmt.Errorf("style record needs a style stage in a project run")
+		return fmt.Errorf("style record needs a style review branch (stage.after:review/style) in a project run")
 	}
 	rec := StyleRecord{Run: r.State.Run, Date: time.Now().Format("2006-01-02"), Task: r.Snap.Task}
 	for _, line := range d.Fields["rule"] {
@@ -533,23 +533,24 @@ func generatedAugment(r *RunFiles, name, status string, d *Dispatch) string {
 		}
 		return "## This project's learned style\n\nFollow these. Each was learned from a real correction or a source the project chose.\n\n" + text
 	case "style-curate-input":
-		return styleCurateInput(r)
+		stage := "curate"
+		if d != nil {
+			stage = d.Stage
+		}
+		return styleCurateInput(r, stage)
 	}
 	return ""
 }
 
-// styleCurateInput is what the style curator is given: the guide, the proposed rules from
-// this run, the sources' trust, and the project's own @style.
-func styleCurateInput(r *RunFiles) string {
+// styleCurateInput is what the style curator is given: the guide, the proposed rules reported since the stage last ran, the sources' trust, and the project's own @style.
+func styleCurateInput(r *RunFiles, stage string) string {
 	var b strings.Builder
 	cur, _ := os.ReadFile(styleGuideFile(r.Snap.Bridge, r.Snap.Project))
 	fmt.Fprintf(&b, "## The style guide now (S ids)\n\n```yaml\n%s```\n\n## Proposed in this run\n\n", string(cur))
 	n := 0
-	for _, d := range r.State.Dispatches {
-		for _, rule := range d.Fields["rule"] {
-			fmt.Fprintf(&b, "- from %s (%s): %s\n", d.Role, d.ID, rule)
-			n++
-		}
+	for _, l := range r.State.reportedSince(stage, "rule") {
+		fmt.Fprintf(&b, "- from %s (%s): %s\n", l.From.Role, l.From.ID, l.Line)
+		n++
 	}
 	if n == 0 {
 		b.WriteString("(nothing)\n")

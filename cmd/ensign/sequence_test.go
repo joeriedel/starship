@@ -74,7 +74,7 @@ func (w *world) passRun(lead string) {
 	w.leaf(lead, "coder", "compiled")
 	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "reviewer", "clean")
-	w.leaf(lead, "style-reviewer", "done")
+	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "tester", "pass")
 }
 
@@ -4425,7 +4425,7 @@ func TestFinishIfTerminalDoesNotAdvanceAFinishedRunAgain(t *testing.T) {
 	w.leaf(lead, "coder", "compiled")
 	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "reviewer", "clean")
-	w.leaf(lead, "style-reviewer", "done")
+	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "tester", "fail")
 	w.wantStatus("paused")
 	plant := seqPath(w.bridge, w.sid) + ".tmp"

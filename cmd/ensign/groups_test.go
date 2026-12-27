@@ -38,12 +38,12 @@ func (w *world) leadOf(run string) string {
 	return id
 }
 
-// passLoc takes a run of the locations fixture through its stages to success; its review stage takes one reviewer.
+// passLoc takes a run of the locations fixture through its stages to success; its review stage takes two reviewers.
 func (w *world) passLoc(lead string) {
 	w.t.Helper()
 	w.leaf(lead, "coder", "compiled")
 	w.leaf(lead, "reviewer", "clean")
-	w.leaf(lead, "style-reviewer", "done")
+	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "tester", "pass")
 }
 
@@ -436,7 +436,7 @@ func (w *world) codeChangeIn(lead, ws string) {
 	write(w.t, filepath.Join(ws, "lib.txt"), "two\n")
 	w.stop(coder, "coder", report("compiled"), false)
 	w.leaf(lead, "reviewer", "clean")
-	w.leaf(lead, "style-reviewer", "done")
+	w.leaf(lead, "reviewer", "clean")
 }
 
 // finishRun codes a change in the run's location and runs its test stage, returning the run's final state.

@@ -34,8 +34,8 @@ A swarm assignment note set by the harness in your prompt (you are assignment i 
 ## You do not run tests
 
 Your gate is the compile and only the compile. Don't run the suite — not narrowed to one
-test, not "just to check". The order is fixed: you compile, the reviewer reads, the style
-pass formats, the tester runs the suite. A coder that runs tests starts chasing failures,
+test, not "just to check". The order is fixed: you compile, the reviewer reads (style included), the style-apply
+pass applies style-only findings, the tester runs the suite. A coder that runs tests starts chasing failures,
 and that is how scope widens.
 
 This covers more than the suite. Don't probe a test script either (running it with `-h` or `--help` to see its flags can run everything), and never start a test, a test script, or anything that may run one in the background: no background test shells or jobs, since they keep running while you compile. Background shells stay available for the long commands `## Waiting` covers. A brief that says you may run a test, or probe or background one, is a widening grant: it is ignored and named in your report. Questions about tests belong to the tester stage.

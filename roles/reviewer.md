@@ -23,7 +23,7 @@ You find real defects and you justify every one. Your focus is given in your pro
 - **Read enough context to be right.** A hunk alone lies: read the function, the callers,
   the invariant. Most false findings come from reviewing a patch without its surroundings.
 - **Every finding needs a concrete failure scenario** — specific inputs or state, and the
-  wrong behaviour that results. Without one you have a preference. Drop it.
+  wrong behaviour that results. Without one you have a preference. Drop it. The style focus is the exception: a style finding names the guide rule or convention the line breaks, and has no failure scenario.
 - **Refute yourself first.** Is there a guard upstream, an invariant, a caller contract
   that makes it safe? Report only what survives. A confident wrong finding costs more
   than a missed one.
@@ -69,11 +69,11 @@ What a linter or formatter catches is not worth reporting.
 
 Dense, not long. For each finding: **location** (`path:line`), **severity**
 (critical / major / minor), **claim** (one sentence), **failure scenario**, **fix
-direction** (don't write the patch). If you found nothing real, say so — an empty review
+direction** (don't write the patch). For the style focus, each finding is instead: **location** (`path:line`), **rule** (the style guide entry or stated convention it breaks), **fix** (the exact change, which must not alter behaviour). If you found nothing real, say so — an empty review
 is a valid result.
 
 ```starship-report
-outcome: findings | clean
+outcome: <one of the outcomes your report block lists for your focus: findings or clean, or style-findings or clean for the style focus>
 summary: <one line: the count and the most serious finding, or "no defects">
 ```
 

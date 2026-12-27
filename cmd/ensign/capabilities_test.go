@@ -395,6 +395,7 @@ func TestRoleEditFoldersDocumentationAndStyle(t *testing.T) {
 	}
 	w2.stop(coder, "coder", report("compiled"), false)
 	w2.leaf(lead, "reviewer", "clean")
+	w2.leaf(lead, "reviewer", "style-findings")
 	w2.leaf(lead, "reviewer", "clean")
 	style, why := w2.spawn(lead, "orchestrator", "style-reviewer")
 	if style == "" {

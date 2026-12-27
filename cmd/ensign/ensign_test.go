@@ -362,7 +362,7 @@ func TestMergeAndProvenance(t *testing.T) {
 		t.Fatalf("unexpected validation errors: %v", errs)
 	}
 	review, _, scope := c.Pipeline.find("review")
-	if scope != "run" || strings.Join(review.Dimensions, ",") != "correctness,tests" {
+	if scope != "run" || strings.Join(review.Dimensions, ",") != "correctness,style,tests" {
 		t.Fatalf("review: scope %q dims %v", scope, review.Dimensions)
 	}
 	if !strings.Contains(review.Source, "append by project:projects/supernova/project.yaml") {
@@ -407,7 +407,7 @@ func TestHappyPath(t *testing.T) {
 	if r := w.stop(lead, "orchestrator", "done", false); !strings.Contains(r, "not finished") {
 		t.Fatalf("lead stopping early was not blocked: %q", r)
 	}
-	w.leaf(lead, "style-reviewer", "done")
+	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "tester", "pass")
 	st := w.state()
 	if st.Status != "success" {
@@ -425,8 +425,8 @@ func TestHappyPath(t *testing.T) {
 			dims[d.Dim] = true
 		}
 	}
-	if !dims["correctness"] || !dims["tests"] {
-		t.Errorf("reviewers were not assigned both dimensions: %v", dims)
+	if !dims["correctness"] || !dims["style"] || !dims["tests"] {
+		t.Errorf("reviewers were not assigned all three dimensions: %v", dims)
 	}
 }
 
@@ -562,8 +562,9 @@ func TestFindingsLoopAndJoinPrecedence(t *testing.T) {
 	w := newWorld(t)
 	lead := w.startLead()
 	w.leaf(lead, "coder", "compiled")
-	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "reviewer", "findings")
+	w.leaf(lead, "reviewer", "clean")
+	w.leaf(lead, "reviewer", "clean")
 	st := w.state()
 	if st.Scopes["run"].Stage != "code" || st.Spent["coder-loop"] != 2 {
 		t.Fatalf("after findings: stage %s coder-loop %d", st.Scopes["run"].Stage, st.Spent["coder-loop"])
@@ -592,7 +593,7 @@ func TestTestFailureResetsLoopAndSpendsTest(t *testing.T) {
 		w.leaf(lead, "coder", "compiled")
 		w.leaf(lead, "reviewer", "clean")
 		w.leaf(lead, "reviewer", "clean")
-		w.leaf(lead, "style-reviewer", "done")
+		w.leaf(lead, "reviewer", "clean")
 		w.leaf(lead, "tester", testOutcome)
 	}
 	cycle("fail")
@@ -1292,7 +1293,7 @@ func TestLeadHandbackWaitsForTheFinishedRun(t *testing.T) {
 	}
 	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "reviewer", "clean")
-	w.leaf(lead, "style-reviewer", "done")
+	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "tester", "pass")
 	if r := w.handback(lead, "orchestrator", "All done."); r != "" {
 		t.Fatalf("a lead handback after the run finished should be accepted: %s", r)
@@ -2238,7 +2239,7 @@ func TestLeadHandbackWaitsForItsRunningBackgroundTask(t *testing.T) {
 	w.leaf(lead, "coder", "compiled")
 	w.leaf(lead, "reviewer", "clean")
 	w.leaf(lead, "reviewer", "clean")
-	w.leaf(lead, "style-reviewer", "done")
+	w.leaf(lead, "reviewer", "clean")
 	out := fakeTaskFile(t, tmp, "sess-1", "bash1", "working\n")
 	w.launched(lead, "orchestrator", "Bash", map[string]any{"backgroundTaskId": "bash1"})
 	// The first handback reads the last stage's result for free.

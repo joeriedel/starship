@@ -376,6 +376,9 @@ func hookPreToolUse(in *HookInput, r *RunFiles) (any, error) {
 	original, _ := in.ToolInput["prompt"].(string)
 	var prompt string
 	extra := augments(r, "stage.before:"+s.ID, d)
+	if d.Dim != "" && s.Parallel != nil && s.Parallel.Over == "dimensions" {
+		extra = append(extra, augments(r, "stage.before:"+s.ID+"/"+d.Dim, d)...)
+	}
 	if s.isLead() {
 		if child := r.State.Scopes[s.ID]; child == nil || child.Stage == "" {
 			first := s.Stages[0].ID
@@ -506,13 +509,13 @@ func hookHandback(in *HookInput, r *RunFiles) any {
 		}
 		return refuse(reason, "lead-stopped", "the lead stopped before the pipeline finished")
 	} else if s != nil && !s.isLead() && !d.Done {
-		outcome, _, _, problem := parseReport(msg, s)
+		outcome, _, _, problem := parseReport(msg, s.forDim(d.Dim))
 		if problem != "" && s.Advisory != "" {
 			advisoryMissing(r, m, d, s)
 			return nil
 		}
 		if problem != "" {
-			return refuse(problem+" "+reportInstructions(s), "bad-report", fmt.Sprintf("%s (%s) never produced a valid report: %s", s.ID, d.ID, problem))
+			return refuse(problem+" "+reportInstructions(s.forDim(d.Dim)), "bad-report", fmt.Sprintf("%s (%s) never produced a valid report: %s", s.ID, d.ID, problem))
 		}
 		if s.Curates != "" {
 			d.Outcome = outcome
@@ -875,7 +878,7 @@ func hookSubagentStop(in *HookInput, r *RunFiles) (any, error) {
 	if !handedBack {
 		report = in.LastMessage
 	}
-	outcome, summary, fields, problem := parseReport(report, s)
+	outcome, summary, fields, problem := parseReport(report, s.forDim(d.Dim))
 	if problem != "" && s.Advisory != "" {
 		advisoryMissing(r, m, d, s)
 		return nil, nil
@@ -887,7 +890,7 @@ func hookSubagentStop(in *HookInput, r *RunFiles) (any, error) {
 			return nil, nil
 		}
 		r.State.log("blocked", s.ID, d.ID, problem)
-		return block(problem + " " + reportInstructions(s)), nil
+		return block(problem + " " + reportInstructions(s.forDim(d.Dim))), nil
 	}
 	if s.Curates != "" && !handedBack {
 		d.Outcome = outcome
@@ -936,6 +939,16 @@ func completeDispatch(r *RunFiles, m *machine, d *Dispatch, s *Stage, outcome, s
 	sc := r.State.Scopes[d.Scope]
 	if sc == nil || sc.Stage != s.ID {
 		return // a stale stage; recorded, but it no longer drives the run
+	}
+	if s.Parallel != nil && s.Parallel.Over == "dimensions" && d.Dim != "" && !d.Prebuild {
+		if err := fire(r, "stage.after:"+s.ID+"/"+d.Dim, d); err != nil {
+			if s.Advisory == "" {
+				m.fail("handler", err.Error())
+				return
+			}
+			d.Outcome = s.Advisory
+			r.State.noteOnce(missingNote(d.Dim))
+		}
 	}
 	// joined is the stage's outcome once every branch is done, or false while one is still running.
 	joined := func() (string, bool) {
@@ -1399,7 +1412,7 @@ func stagePrompt(r *RunFiles, d *Dispatch, s *Stage, original string, extra []st
 		b.WriteString(reviewChangeLine(r, d))
 	}
 	b.WriteString(rulesSection(r.Snap.BridgeRules, r.Snap.ProjectRules, r.Snap.Rules))
-	b.WriteString("\n## Your brief\n\n" + original + "\n\n## Report\n\n" + reportInstructions(s) + "\n")
+	b.WriteString("\n## Your brief\n\n" + original + "\n\n## Report\n\n" + reportInstructions(s.forDim(d.Dim)) + "\n")
 	if len(r.Snap.KnownSkills) > 0 && !privateStage(s) {
 		b.WriteString("\nIf you had to establish a fact about a technology itself — true on any project using it, not just this one — " +
 			"add a line per fact to the report block: `fact: <skill> | <the fact> | <path:line or how you verified it>`. " +

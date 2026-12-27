@@ -3,7 +3,7 @@
 
 pipeline: coding
 version: 1
-summary: Implement a scoped change through code (one coder, or a swarm of up to 5 working on separate files, then a gather that gets it compiling), review, style, test and documentation, looping until it builds and passes.
+summary: Implement a scoped change through code (one coder, or a swarm of up to 5 working on separate files, then a gather that gets it compiling), review (correctness and style, where style-only findings are applied in place), test and documentation, looping until it builds and passes.
 requires-bindings: [build, test]
 budgets: { coder-loop: 3, test: 3 }
 free-roles: [explorer]
@@ -39,11 +39,15 @@ stages:
       - id: review
         role: reviewer
         parallel: { over: dimensions, join: all }
-        dimensions: [correctness]
+        dimensions: [correctness, style]
+        dimension-outcomes:           # the outcomes each branch may report; * is every other dimension
+          style: [style-findings, clean]
+          "*":   [findings, clean]
         outcomes:                     # precedence order: the join takes the first any branch reported
-          findings: { goto: code }
-          clean:    next
-      - id: style
+          findings:       { goto: code }
+          style-findings: next
+          clean:          { goto: test }
+      - id: style-apply
         role: style-reviewer
         outcomes:
           done: next

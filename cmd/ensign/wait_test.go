@@ -95,7 +95,7 @@ func TestWaitForAParallelStageNeedsEveryBranch(t *testing.T) {
 	run := w.state().Run
 	w.leaf(lead, "coder", "compiled")
 	var revs []string
-	for i := 0; i < 2; i++ {
+	for i := 0; i < 3; i++ {
 		id, why := w.spawn(lead, "orchestrator", "reviewer")
 		if id == "" {
 			t.Fatal(why)
@@ -103,10 +103,12 @@ func TestWaitForAParallelStageNeedsEveryBranch(t *testing.T) {
 		revs = append(revs, id)
 	}
 	done := w.startWait(run)
-	w.wantWaiting(done, "both reviewers run")
+	w.wantWaiting(done, "all reviewers run")
 	w.stop(revs[0], "reviewer", report("clean"), false)
-	w.wantWaiting(done, "one reviewer runs")
+	w.wantWaiting(done, "two reviewers run")
 	w.stop(revs[1], "reviewer", report("clean"), false)
+	w.wantWaiting(done, "one reviewer runs")
+	w.stop(revs[2], "reviewer", report("clean"), false)
 	w.wantWaitEnds(done, "No agent you started is running any more")
 }
 
