@@ -137,11 +137,14 @@ type Parallel struct {
 	Join string `yaml:"join" json:"join"`
 	// Empty is the outcome a stage takes, without a dispatch, when it has no items.
 	Empty string `yaml:"empty" json:"empty,omitempty"`
+	// Max is the most branches a stage over assignments may run at once; the lead picks how many, 1 to Max.
+	Max int `yaml:"max" json:"max,omitempty"`
 }
 
-// StageSkip says a stage is not run unless a binding declares paths; the stage then takes Outcome's transition.
+// StageSkip says a stage is not run unless a binding declares paths, or unless an earlier stage over assignments ran a swarm; the stage then takes Outcome's transition.
 type StageSkip struct {
-	UnlessBinding string `yaml:"unless-binding" json:"unless_binding"`
+	UnlessBinding string `yaml:"unless-binding" json:"unless_binding,omitempty"`
+	UnlessSwarm   string `yaml:"unless-swarm" json:"unless_swarm,omitempty"`
 	Outcome       string `yaml:"outcome" json:"outcome"`
 }
 
@@ -1785,8 +1788,17 @@ func validate(c *Config) []string {
 				add("%s: role %q has no definition", at, s.Role)
 			}
 			if s.Skip != nil {
-				if s.Skip.UnlessBinding == "" {
-					add("%s: skip needs unless-binding", at)
+				if (s.Skip.UnlessBinding == "") == (s.Skip.UnlessSwarm == "") {
+					add("%s: skip needs exactly one of unless-binding and unless-swarm", at)
+				}
+				if s.Skip.UnlessSwarm != "" {
+					swarm := false
+					for _, x := range list[:i] {
+						swarm = swarm || (x.ID == s.Skip.UnlessSwarm && x.Parallel != nil && x.Parallel.Over == "assignments")
+					}
+					if !swarm {
+						add("%s: unless-swarm %q is not an earlier stage at this level with parallel over assignments", at, s.Skip.UnlessSwarm)
+					}
 				}
 				if _, ok := s.Outcomes.find(s.Skip.Outcome); !ok {
 					add("%s: skip outcome %q is not one of the stage's outcomes", at, s.Skip.Outcome)
@@ -1841,9 +1853,22 @@ func validate(c *Config) []string {
 							add("%s: dimension %q has no brief (briefs/review/%s.md)", at, d, d)
 						}
 					}
+				case "assignments":
+					if s.Parallel.Max < 1 {
+						add("%s: parallel over assignments needs max of at least 1", at)
+					}
+					if len(s.Dimensions) > 0 {
+						add("%s: dimensions cannot be used with parallel over assignments", at)
+					}
+					if s.Parallel.Empty != "" {
+						add("%s: empty cannot be used with parallel over assignments", at)
+					}
 				case "pending-skills", "pending-documents", "unprocessed-sources":
 				default:
 					add("%s: parallel over %q is not supported", at, s.Parallel.Over)
+				}
+				if s.Parallel.Max != 0 && s.Parallel.Over != "assignments" {
+					add("%s: max can only be used with parallel over assignments", at)
 				}
 				if s.Parallel.Empty != "" {
 					if _, ok := s.Outcomes.find(s.Parallel.Empty); !ok {

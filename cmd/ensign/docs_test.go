@@ -203,7 +203,7 @@ func TestDocsPathProblems(t *testing.T) {
 		Stages: []*Stage{{ID: "s", Role: "coder", Outcomes: Outcomes{{Name: "a", Then: Transition{Finish: "success"}}}, Skip: &StageSkip{Outcome: "nope"}}},
 	}}
 	got := strings.Join(validate(c), "\n")
-	for _, want := range []string{"@docs must list paths", "skip needs unless-binding", `skip outcome "nope"`} {
+	for _, want := range []string{"@docs must list paths", "skip needs exactly one of unless-binding and unless-swarm", `skip outcome "nope"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("validate lacks %q:\n%s", want, got)
 		}

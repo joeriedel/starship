@@ -267,6 +267,15 @@ func hookPreToolUse(in *HookInput, r *RunFiles) (any, error) {
 		return deny(r, s.ID, "ensign builds before this stage's tester is spawned. "+m.expect(scope)), nil
 	}
 
+	assignment, round := 0, 0
+	if s.Parallel != nil && s.Parallel.Over == "assignments" {
+		original, _ := in.ToolInput["prompt"].(string)
+		var why string
+		if assignment, round, why = checkAssignment(s, sc, original); why != "" {
+			return deny(r, s.ID, why+" "+m.expect(scope)), nil
+		}
+	}
+
 	d := newDispatch(r, scope, s, role)
 	if caller != nil {
 		d.CallerAgent = caller.AgentID
@@ -318,7 +327,17 @@ func hookPreToolUse(in *HookInput, r *RunFiles) (any, error) {
 			beforeFailed = true
 		}
 	}
-	if s.Parallel != nil {
+	if assignment > 0 {
+		d.Dim = strconv.Itoa(assignment)
+		if sc.Rounds == nil {
+			sc.Rounds = map[string]int{}
+		}
+		sc.Rounds[s.ID] = round
+		if sc.Branches == nil {
+			sc.Branches = map[string]string{}
+		}
+		sc.Branches[d.Dim] = d.ID
+	} else if s.Parallel != nil {
 		for _, dim := range s.Dimensions {
 			if _, taken := sc.Branches[dim]; !taken {
 				d.Dim = dim
@@ -391,6 +410,34 @@ func hookPreToolUse(in *HookInput, r *RunFiles) (any, error) {
 		"permissionDecision": "allow",
 		"updatedInput":       updated,
 	}}, nil
+}
+
+var assignmentLine = regexp.MustCompile(`(?i)^\s*assignment:\s*(\d+)\s+of\s+(\d+)\s*$`)
+
+// checkAssignment reads the assignment line that starts a coder's brief in a stage over assignments (none means 1 of 1) and says why the dispatch is refused, or "". The first dispatch of a round fixes its size; the rest must state it and take an assignment not yet dispatched.
+func checkAssignment(s *Stage, sc *ScopeState, brief string) (i, k int, why string) {
+	i, k = 1, 1
+	first, _, _ := strings.Cut(strings.TrimSpace(brief), "\n")
+	if g := assignmentLine.FindStringSubmatch(first); g != nil {
+		i, _ = strconv.Atoi(g[1])
+		k, _ = strconv.Atoi(g[2])
+	}
+	max := s.Parallel.Max
+	switch {
+	case k < 1 || k > max:
+		return 0, 0, fmt.Sprintf("refused: the brief's first line says `assignment: %d of %d`, but a round has 1 to %d assignments.", i, k, max)
+	case i < 1 || i > k:
+		return 0, 0, fmt.Sprintf("refused: assignment %d is out of range for a round of %d.", i, k)
+	}
+	if fixed := sc.Rounds[s.ID]; fixed != 0 {
+		if k != fixed {
+			return 0, 0, fmt.Sprintf("refused: this round has %d assignments, but the brief says %d. Start the brief with `assignment: <i> of %d`.", fixed, k, fixed)
+		}
+		if _, taken := sc.Branches[strconv.Itoa(i)]; taken {
+			return 0, 0, fmt.Sprintf("refused: assignment %d of %d is already dispatched.", i, k)
+		}
+	}
+	return i, k, ""
 }
 
 // hookHandback records the message of an agent's SubagentHandback call as its report. A
@@ -896,7 +943,7 @@ func completeDispatch(r *RunFiles, m *machine, d *Dispatch, s *Stage, outcome, s
 			return d.Outcome, true
 		}
 		var got []string
-		for _, dim := range s.Dimensions {
+		for _, dim := range branchKeys(s, sc) {
 			id, ok := sc.Branches[dim]
 			if !ok {
 				return "", false
@@ -1287,7 +1334,9 @@ func leadPrompt(r *RunFiles, d *Dispatch, s *Stage, original string, extra []str
 	b.WriteString("## The stages you lead\n\n")
 	for _, c := range s.Stages {
 		fmt.Fprintf(&b, "- %s — role %s", c.ID, c.Role)
-		if c.Parallel != nil {
+		if c.Parallel != nil && c.Parallel.Over == "assignments" {
+			fmt.Fprintf(&b, ", up to %d in parallel, one per assignment", c.Parallel.Max)
+		} else if c.Parallel != nil {
 			fmt.Fprintf(&b, ", %d in parallel (%s)", len(c.Dimensions), strings.Join(c.Dimensions, ", "))
 		}
 		var outs []string
@@ -1322,6 +1371,10 @@ func stagePrompt(r *RunFiles, d *Dispatch, s *Stage, original string, extra []st
 	}
 	if s.Brief != "" {
 		b.WriteString(r.Snap.Briefs[s.Brief] + "\n")
+	}
+	if sc := r.State.Scopes[d.Scope]; sc != nil && s.Parallel != nil && s.Parallel.Over == "assignments" && sc.Rounds[s.ID] > 1 {
+		k := sc.Rounds[s.ID]
+		fmt.Fprintf(&b, "This dispatch is assignment %s of %d in a swarm. The other coders edit the rest of the tree at the same time, so edit only the files your brief assigns you. Do not run the compile binding: the tree is only consistent once every coder has finished, and this overrides the coder role's compile gate for this dispatch only. Report `compiled` when your edits are done, or `blocked`.\n\n", d.Dim, k)
 	}
 	for _, a := range extra {
 		b.WriteString(strings.TrimSpace(a) + "\n\n")
@@ -1402,7 +1455,7 @@ func agentReportsLine(r *RunFiles, m *machine, i int) string {
 	if m.running(last.Scope, last.Stage) > 0 {
 		return ""
 	}
-	if sc, s := r.State.Scopes[last.Scope], m.stage(last.Stage); sc != nil && s != nil && sc.Stage == last.Stage && len(sc.Branches) < len(s.Dimensions) {
+	if sc, s := r.State.Scopes[last.Scope], m.stage(last.Stage); sc != nil && s != nil && sc.Stage == last.Stage && len(sc.Branches) < len(branchKeys(s, sc)) {
 		return ""
 	}
 	seen := map[string]bool{}

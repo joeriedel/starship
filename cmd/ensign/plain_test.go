@@ -1239,7 +1239,7 @@ func TestLeadStopKeepsNoticesOfADeadStageWhenTheRunGoesOn(t *testing.T) {
 		}
 	}
 	r := w.stop(lead, "orchestrator", "waiting", false)
-	if !strings.Contains(r, "Dispatch stage \"code\"") || !strings.Contains(r, "- n-before\n") {
+	if !strings.Contains(r, "Dispatch 1 to 5 coder agents for stage \"code\"") || !strings.Contains(r, "- n-before\n") {
 		t.Fatalf("the stop should block with the notice and the next stage: %q", r)
 	}
 	st := w.state()

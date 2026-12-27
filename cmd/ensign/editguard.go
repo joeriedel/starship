@@ -120,7 +120,7 @@ func editGuard(bridge string, in *HookInput, goos string) (reason, warning strin
 			}
 			if d := callerDispatch(r, in); d != nil {
 				who = "this " + d.Role
-				codeStage := !d.Done && (d.Stage == "code" || d.Stage == "style")
+				codeStage := !d.Done && (d.Stage == "code" || d.Stage == "gather" || d.Stage == "style")
 				if codeStage && may("code") {
 					lead = runCodeFolders(r)
 				} else if !codeStage && !d.Done && d.Role == "documentation" && may("docs") {

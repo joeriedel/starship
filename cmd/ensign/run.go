@@ -96,6 +96,7 @@ type ScopeState struct {
 	Stage    string            `json:"stage"`              // current stage id; "" once the scope is finished
 	Branches map[string]string `json:"branches,omitempty"` // dimension -> dispatch id, for a parallel stage
 	Built    *Built            `json:"built,omitempty"`    // the passed build of this visit of a tester stage that ensign builds for; enter clears it
+	Rounds   map[string]int    `json:"rounds,omitempty"`   // stage id -> branch count of its last round, for a stage over assignments; the first dispatch sets it, entering the stage clears it
 }
 
 // Built is the result of ensign's build before a tester stage.
@@ -1875,7 +1876,7 @@ func createRun(bridge string, o runOpts, queued bool, out io.Writer) (*Snapshot,
 	emptyStages, emptyOnly := 0, 0
 	resolve = func(list []*Stage) {
 		for _, s := range list {
-			if s.Parallel != nil && s.Parallel.Over != "dimensions" {
+			if s.Parallel != nil && s.Parallel.Over != "dimensions" && s.Parallel.Over != "assignments" {
 				var items []string
 				var err error
 				if isDocumentOver(s.Parallel.Over) && o.document != "" {
@@ -2248,7 +2249,11 @@ func printSummary(out io.Writer, c *Config, start string) {
 				extra += " spend:" + s.Spend
 			}
 			if s.Parallel != nil {
-				extra += fmt.Sprintf(" parallel over %v", s.Dimensions)
+				if s.Parallel.Over == "assignments" {
+					extra += fmt.Sprintf(" parallel over assignments, up to %d", s.Parallel.Max)
+				} else {
+					extra += fmt.Sprintf(" parallel over %v", s.Dimensions)
+				}
 			}
 			src := s.Source
 			if !strings.HasPrefix(src, "inserted by") && !strings.HasPrefix(src, "replaced by") {
@@ -2356,7 +2361,7 @@ func stopAdvisory(r *RunFiles, m *machine) {
 		}
 		r.State.noteOnce(missingNote(s.ID))
 	}
-	for _, dim := range s.Dimensions {
+	for _, dim := range branchKeys(s, sc) {
 		if id, ok := sc.Branches[dim]; ok {
 			b := r.State.dispatch(id)
 			if b.Done {

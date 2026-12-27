@@ -3,7 +3,7 @@
 
 pipeline: coding
 version: 1
-summary: Implement a scoped change through code, review, style, test and documentation, looping until it builds and passes.
+summary: Implement a scoped change through code (one coder, or a swarm of up to 5 working on separate files, then a gather that gets it compiling), review, style, test and documentation, looping until it builds and passes.
 requires-bindings: [build, test]
 budgets: { coder-loop: 3, test: 3 }
 free-roles: [explorer]
@@ -24,10 +24,18 @@ stages:
       - id: code
         role: coder
         spend: coder-loop
+        parallel: { over: assignments, join: all, max: 5 }
+        outcomes:                     # precedence order: the join takes the first any branch reported
+          blocked:  { error: blocked }
+          broken:   { goto: code }
+          compiled: next
+      - id: gather
+        role: coder
         outcomes:
           compiled: next
-          broken:   { goto: code }
+          broken:   { goto: gather, spend: coder-loop }
           blocked:  { error: blocked }
+        skip: { unless-swarm: code, outcome: compiled }
       - id: review
         role: reviewer
         parallel: { over: dimensions, join: all }

@@ -5,6 +5,7 @@ package main
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -28,6 +29,7 @@ func (m *machine) enter(scope, id string) {
 		m.st.Scopes[scope] = sc
 	}
 	sc.Stage, sc.Branches, sc.Built = id, nil, nil
+	delete(sc.Rounds, id)
 	s := m.stage(id)
 	if s.Spend != "" && !m.spend(s.Spend, scope, id, false) {
 		return
@@ -36,15 +38,17 @@ func (m *machine) enter(scope, id string) {
 	if why := skipReason(s, m.snap.Bindings, m.snap.Documentation); why != "" {
 		m.st.note("stage " + id + " skipped: " + why)
 		m.apply(scope, s, s.Skip.Outcome)
+	} else if s.Skip != nil && s.Skip.UnlessSwarm != "" && sc.Rounds[s.Skip.UnlessSwarm] == 1 {
+		m.apply(scope, s, s.Skip.Outcome)
 	} else if s.Parallel != nil && s.Parallel.Empty != "" && len(s.Dimensions) == 0 {
 		m.st.log("empty", id, "", "no items; takes "+s.Parallel.Empty)
 		m.apply(scope, s, s.Parallel.Empty)
 	}
 }
 
-// skipReason says why a stage with a skip rule is not run, or "" if it runs.
+// skipReason says why a stage with an unless-binding skip rule is not run, or "" if it runs. An unless-swarm rule depends on the run's rounds and is applied by enter.
 func skipReason(s *Stage, bindings map[string]Binding, documentation string) string {
-	if s.Skip == nil {
+	if s.Skip == nil || s.Skip.UnlessBinding == "" {
 		return ""
 	}
 	if s.Skip.UnlessBinding == "docs" && documentation == "off" {
@@ -274,6 +278,18 @@ func (m *machine) resume(answer string, extra map[string]int) error {
 	return nil
 }
 
+// branchKeys are the keys of a parallel stage's branches: its dimensions or items, or for a stage over assignments the numbers 1 to the round's size, which is empty until the first dispatch fixes it.
+func branchKeys(s *Stage, sc *ScopeState) []string {
+	if s.Parallel == nil || s.Parallel.Over != "assignments" {
+		return s.Dimensions
+	}
+	var keys []string
+	for i := 1; sc != nil && i <= sc.Rounds[s.ID]; i++ {
+		keys = append(keys, strconv.Itoa(i))
+	}
+	return keys
+}
+
 // join combines the branches of a parallel stage: the outcome listed first wins.
 func join(s *Stage, outcomes []string) string {
 	for _, o := range s.Outcomes {
@@ -312,6 +328,17 @@ func (m *machine) expect(scope string) string {
 		}
 		return fmt.Sprintf("Stage %q has its build run by ensign itself, and a tester agent follows; start no agent yet. Run `ensign run-stage --bridge %s --run %s` as a background shell command (Bash with run_in_background), then end your turn to wait for it. When it completes, run `ensign next`: if the build passed it says to dispatch the tester, and a failed build is the stage's result.",
 			s.ID, shellQuote(m.snap.Bridge), m.st.Run)
+	}
+	if s.Parallel != nil && s.Parallel.Over == "assignments" {
+		k := sc.Rounds[s.ID]
+		if k == 0 {
+			return fmt.Sprintf("Dispatch 1 to %d %s agents for stage %q, one per assignment, in one message if more than one: the files of different assignments must not overlap. Start each brief with the line `assignment: <i> of <k>` (k is how many you dispatch; a single coder needs no line), then the files that agent owns and what to do.%s",
+				s.Parallel.Max, s.Role, s.ID, m.waitAdvice(scope, true))
+		}
+		if left := k - len(sc.Branches); left > 0 {
+			return fmt.Sprintf("Dispatch the remaining %d of %d %s agents for stage %q, each brief starting with its own `assignment: <i> of %d` line for an assignment not yet dispatched.%s", left, k, s.Role, s.ID, k, m.waitAdvice(scope, true))
+		}
+		return fmt.Sprintf("Wait: stage %q has %d of %d %s agents still running.%s", s.ID, running, k, s.Role, m.waitAdvice(scope, false))
 	}
 	if s.Parallel != nil {
 		left := len(s.Dimensions) - len(sc.Branches)

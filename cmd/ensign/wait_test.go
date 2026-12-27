@@ -339,11 +339,11 @@ func TestNextTellsTheLeadToRunEnsignWait(t *testing.T) {
 			t.Fatalf("next should start with %q and give the wait command %q: %s", prefix, want, got)
 		}
 	}
-	check(w.next(), `Dispatch stage "code": one coder agent.`)
+	check(w.next(), `Dispatch 1 to 5 coder agents for stage "code"`)
 	if id, why := w.spawn(lead, "orchestrator", "coder"); id == "" {
 		t.Fatal(why)
 	}
-	check(w.next(), `Wait: stage "code" (coder) is still running.`)
+	check(w.next(), `Wait: stage "code" has 1 of 1 coder agents still running.`)
 }
 
 func TestNextTellsTheLeadOfAParallelStageToRunEnsignWait(t *testing.T) {

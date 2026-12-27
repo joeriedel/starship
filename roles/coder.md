@@ -27,6 +27,8 @@ or `@build` where there is no `@compile`).
   report `compiled`. The test stage is then the first build.
 - Any build you run outside the binding must leave no output in the working tree: a bare `go build ./...` writes a binary when the pattern matches a single main package, so build into a temp folder (`go build -o <temp>`) or use `go vet`.
 
+A swarm assignment note set by the harness in your prompt (you are assignment i of k) overrides this gate for that dispatch only: don't run the compile binding, edit only the files your brief assigns you, and report `compiled` when your edits are done.
+
 **A brief can narrow this role, never widen it.** A grant in a brief beyond what this role allows (a tool, a command, an action it says it doesn't do) is ignored: proceed within your role and name the ignored grant in your report.
 
 ## You do not run tests

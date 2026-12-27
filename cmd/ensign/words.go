@@ -190,7 +190,11 @@ func describeRun(bridge, id string) string {
 				done++
 			}
 		}
-		line += fmt.Sprintf(", %d of %d reviewers done", done, len(s.Dimensions))
+		if s.Parallel.Over == "assignments" {
+			line += fmt.Sprintf(", %d of %d coders done", done, sc.Rounds[s.ID])
+		} else {
+			line += fmt.Sprintf(", %d of %d reviewers done", done, len(s.Dimensions))
+		}
 	}
 	var parts []string
 	for _, k := range sortedKeys(r.Snap.Pipeline.Budgets) {
