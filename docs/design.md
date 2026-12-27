@@ -480,10 +480,18 @@ stages:
       - id: code
         role: coder
         spend: coder-loop
+        parallel: { over: assignments, join: all, max: 5 }
+        outcomes:                     # precedence order: the join takes the first one any branch reported
+          blocked:  { error: blocked }
+          broken:   { goto: code }
+          compiled: next
+      - id: gather
+        role: coder
         outcomes:
           compiled: next
-          broken:   { goto: code }
+          broken:   { goto: gather, spend: coder-loop }
           blocked:  { error: blocked }
+        skip: { unless-swarm: code, outcome: compiled }
       - id: review
         role: reviewer
         parallel: { over: dimensions, join: all }
@@ -520,10 +528,12 @@ What this encodes:
 - **`coder-loop` bounds one cycle.** Every pass through `code` spends it, whether the pass was
   a compile retry or a response to review findings. Three passes without reaching a
   clean, compiling state ends the run.
+- **`code` is a swarm of up to `max` coders.** The lead picks how many coders k to use (1 to `max`, 5 by default) and writes one brief per coder, splitting the work so that no two assignments share a file. File ownership is the lead's planning only; starship does not enforce it (the edit guard treats a `gather` coder like a `code` coder). Review findings and test failures go back to `code`, and the lead may pick a new k each round.
+- **`gather` finishes a swarm.** One coder gathers the swarm's edits and gets them compiling, so starship runs no build of its own. Each `broken` gather spends one `coder-loop`, the same cost as `broken` from `code`, and exceeding the limit ends the run with the `coder-loop` on-exhausted error. `gather` is skipped, silently and with no note, when the last `code` round used one coder. A run started with `--start gather` has no `code` round recorded, so it runs `gather`.
 - **`test` bounds cycles.** A test failure starts a new cycle with a fresh `coder-loop`. A budget is exhausted by the spend that exceeds it, so `test: 3` tolerates three test failures and ends the run on the fourth. Worst case: 4 cycles × 3 passes = 12 coder passes.
 - **The `test` stage may be run by ensign itself.** When the `@test` binding is plain, ensign runs the stage as `ensign run-stage` instead of dispatching the tester (§4.1). When only the tester's `@build` is runnable, ensign runs the build first and the tester then runs the suite (§4.1, pre-build).
 - **The coder reports whether it compiled** (`compiled` / `broken`), so every compile
-  attempt is a pass the driver can count.
+  attempt is a pass the driver can count. A swarm coder (k > 1) does not compile: it reports `compiled` when its edits are done, or `blocked`, and the `gather` coder compiles.
 - **A full run reaches `success` only through `pass`.** A suite that didn't run is an `error`,
   never a success. The one other way in is `--start docs` (below), which skips the test stage and ends through the documentation outcomes. The `@done` binding is a `require` check on the way to `success`; if it
   fails, the run ends as `error: done-check`.
@@ -635,7 +645,9 @@ Two older layouts of the mail records are converted by `ensign` itself (`migrate
 
 ### 5.4 Parallel stages
 
-Review is the coding pipeline's fan-out stage; the curation and style-generation pipelines fan out too. A stage with `parallel` dispatches one agent per entry in the list named by `over`, all on the same commit, and joins their outcomes. `over` is `dimensions` (the stage's own list), `pending-skills`, `pending-documents` or `unprocessed-sources`.
+Review is the coding pipeline's fan-out stage; the curation and style-generation pipelines fan out too. A stage with `parallel` dispatches one agent per entry in the list named by `over`, all on the same commit, and joins their outcomes. `over` is `dimensions` (the stage's own list), `pending-skills`, `pending-documents`, `unprocessed-sources` or `assignments`.
+
+`assignments` is the coding pipeline's code stage (`parallel: { over: assignments, join: all, max: 5 }`). Its branches are chosen by the lead, not the driver: `max` (at least 1, refused with any other `over`) is the most coders the lead may use at once, and the lead picks the count k, 1 to `max`. Each coder's brief starts with the line `assignment: <i> of <k>`; a brief without it counts as `assignment: 1 of 1`. PreToolUse denies a k above `max`, an i out of range, a k that differs from the one the round's first dispatch fixed, an i already dispatched, and a dispatch beyond k. With k > 1 each coder's prompt gets a note that it is assignment i of k, edits only its assigned files, and does not run the compile binding (overriding the coder role's compile gate for that dispatch only); with k = 1 nothing is added and the coder compiles as before. `dimensions` and `empty` are refused with `assignments`. `ensign next` says to dispatch 1 to `max` agents, one per assignment, and while they run reports "n of k coder agents still running". A project or task overrides the count with the stage set op, e.g. `set: { stage: code, parallel: { over: assignments, join: all, max: 3 } }`.
 
 ```yaml
       - id: review
@@ -664,6 +676,7 @@ Review is the coding pipeline's fan-out stage; the curation and style-generation
   of the join spends as usual.
 - **Reviewers are read-only**, so branches can't conflict in the workspace.
 - **A stage may take an outcome with no dispatch.** `parallel.empty` names one of the stage's outcomes, which the stage takes, with no dispatch, when its list has no items. `empty` cannot be used with `over: dimensions`, and `--start` refuses a stage with `empty` set and no items. A run whose every `empty` stage has no items fails with the usual "nothing to do" reason, so `document-curate` with no pending proposals still fails with "no declared document has pending proposals to curate".
+- **A stage may be skipped after a swarm.** `skip: { unless-swarm: <stage>, outcome: <o> }` takes the outcome, with no note, when the named stage's last round used exactly one coder. A skip takes exactly one of `unless-binding` or `unless-swarm`, and `unless-swarm` must name an earlier stage at the same level with `over: assignments`.
 - **A stage may be advisory.** `advisory: <outcome>` on a stage names an outcome (not an error) that a dispatch takes in place of any failure to report or to start, with no stop budget spent and no retry, so the join goes on and the run does not fail. `ensign run stop` during an advisory stage takes that outcome on the outstanding dispatches, so their partial results are kept; if the outcome's transition finishes the run, it does so at once, even for a success, without the closing gate (§6.1), and otherwise the run is cancelled as any stop cancels it. Advisory validates on any non-lead stage, and a stop takes the advisory outcome on any such stage, parallel or not: each outstanding dispatch is completed with that outcome and noted "feedback for <dimension> is missing" (a stage that is not parallel notes its own id). A stop never moves the run on to another stage, so it always ends the run; `ensign run stop` prints "Finished run" only when the run finished with success and "Stopped run" otherwise.
 
 ### 5.5 Concurrency model
