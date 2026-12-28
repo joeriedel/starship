@@ -96,8 +96,10 @@ bridge session
   ▼
 run (the coding pipeline; starship's project uses the github-pr extension)
   │  run.start      the checkout moves to the task's branch, task/<name>
-  │  code ⇄ review  reviewers include the `public` focus: nothing from a private context
-  │  style-apply   style-only review findings are applied in place (skipped unless review ended `style-findings`)
+  │  code           up to 5 coders in parallel, each on its own assignment
+  │  gather         one coder compiles and fixes after a swarm (skipped after a single coder)
+  │  review ⇄ code  reviewers include the `public` focus: nothing from a private context
+  │  style-apply    style-only review findings are applied in place (skipped unless review ended `style-findings`)
   │  (commit)       the run's changes are committed on the task branch
   │  test           plain: push the branch and wait for CI on that commit
   │  run passed     the tested commit waits on the task branch
@@ -163,7 +165,7 @@ Three kinds, kept separate:
 | Kind | Answers | Example |
 |---|---|---|
 | **binding** | what does X mean here? | `@build` → `go build ./...` |
-| **pipeline** | what runs, in what order? | code ⇄ review → style-apply → test → docs |
+| **pipeline** | what runs, in what order? | code → gather → review (findings: back to code) → style-apply → test → docs |
 | **event** | what else happens when Y occurs? | after `test`, post a summary |
 
 Every layer may supply all three.
@@ -672,7 +674,7 @@ An event key `stage.before:<stage>/<dimension>` fires its augments only on that 
   dimension, tagging it (`[starship run=<run-id> dispatch=<dN> stage=review dim=security]`) and appending
   `briefs/review/<dimension>.md` from whichever layer supplies it. A spawn beyond the
   list is denied.
-- **The list is configuration.** The default is `[correctness]`, a single reviewer.
+- **The list is configuration.** The coding pipeline's default is `[correctness, style]`, and `dimension-outcomes` gives each dimension its own outcomes (style reports `style-findings` or `clean`).
   Projects and tasks add dimensions with `append`. A dimension with no brief anywhere in
   the layers is a stop, like a missing binding.
 - **`join: all` is the only join rule**, and it waits for every branch. The lead cannot dispatch the next stage until
@@ -1258,7 +1260,7 @@ contradicts `@style`.
 
 | Role | Does | Given |
 |---|---|---|
-| `style-reviewer` | applies the style findings the review reported (the style-apply stage); reports what it applied and the rule behind each, and declines, with the reason, what it can't apply safely | the whole guide, candidates included |
+| `style-reviewer` | applies the style findings the review reported (the style-apply stage); reports per file what it applied, and declines, with the reason, what it can't apply safely | the whole guide, candidates included |
 | `style-generator` | reads one source; proposes the rules it supports, with evidence | that source |
 | `curator` (§4.5) | the only writer of the guide (and of skills' learned entries and declared documents) | the guide, this run's proposals, sources' trust, `@style` |
 | `coder` | — | the guide's active entries |
