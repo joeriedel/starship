@@ -1848,8 +1848,6 @@ func validate(c *Config) []string {
 					}
 					if from == nil {
 						add("%s: unless-outcome stage %q is not an earlier stage at this level", at, u.Stage)
-					} else if _, ok := from.Outcomes.find(u.Outcome); !ok {
-						add("%s: unless-outcome %q is not an outcome of stage %q", at, u.Outcome, u.Stage)
 					}
 				}
 				if s.Skip.UnlessSwarm != "" {

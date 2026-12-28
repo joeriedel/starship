@@ -1916,6 +1916,8 @@ func createRun(bridge string, o runOpts, queued bool, out io.Writer) (*Snapshot,
 			errs = append(errs, fmt.Sprintf("--start: no stage %q", start))
 		} else if why := skipReason(s, c.Bindings, c.Documentation); why != "" {
 			errs = append(errs, fmt.Sprintf("--start: stage %q would be skipped (%s), so the run would have nothing to do", start, why))
+		} else if u := s.Skip; u != nil && u.UnlessOutcome != nil {
+			errs = append(errs, fmt.Sprintf("--start: stage %q runs only after stage %q ended with %q, and a started run has no earlier stages, so it would have nothing to do; start at %q instead", start, u.UnlessOutcome.Stage, u.UnlessOutcome.Outcome, u.UnlessOutcome.Stage))
 		} else if s.Parallel != nil && s.Parallel.Empty != "" && len(s.Dimensions) == 0 {
 			errs = append(errs, fmt.Sprintf("--start: stage %q has no items, so the run would have nothing to do", start))
 		}

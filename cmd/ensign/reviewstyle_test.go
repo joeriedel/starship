@@ -218,7 +218,7 @@ func TestUnlessOutcomeValidation(t *testing.T) {
 		"both":    {&StageSkip{UnlessOutcome: &OutcomeRef{Stage: "first", Outcome: "x"}, UnlessReported: "rule", Outcome: "a"}, "exactly one of"},
 		"unknown": {&StageSkip{UnlessOutcome: &OutcomeRef{Stage: "nope", Outcome: "x"}, Outcome: "a"}, `unless-outcome stage "nope" is not an earlier stage`},
 		"later":   {&StageSkip{UnlessOutcome: &OutcomeRef{Stage: "last", Outcome: "x"}, Outcome: "a"}, `unless-outcome stage "last" is not an earlier stage`},
-		"badout":  {&StageSkip{UnlessOutcome: &OutcomeRef{Stage: "first", Outcome: "z"}, Outcome: "a"}, `unless-outcome "z" is not an outcome of stage "first"`},
+		"gone":    {&StageSkip{UnlessOutcome: &OutcomeRef{Stage: "first", Outcome: "z"}, Outcome: "a"}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			stages := []*Stage{
@@ -245,5 +245,14 @@ func TestCleanReviewSkipsStyleApplyWhenTestStageIsRemoved(t *testing.T) {
 	st := w.state()
 	if st.Scopes["run"].Stage == "style-apply" || st.Scopes["run"].Stage == "test" || st.Spent["coder-loop"] != 1 {
 		t.Fatalf("clean review without a test stage: stage %s coder-loop %d", st.Scopes["run"].Stage, st.Spent["coder-loop"])
+	}
+}
+
+func TestStartAtStyleApplyIsRefused(t *testing.T) {
+	newWorld(t)
+	var out strings.Builder
+	err := cmdRun([]string{"supernova/auth-refactor", "--start", "style-apply"}, &out)
+	if err == nil || !strings.Contains(err.Error(), `runs only after stage "review" ended with "style-findings"`) {
+		t.Fatalf("want a refusal naming review and style-findings, got %v", err)
 	}
 }

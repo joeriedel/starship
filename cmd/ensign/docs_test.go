@@ -1143,7 +1143,7 @@ func TestFullRunWithoutTestStageStillRecordsAndPublishes(t *testing.T) {
 }
 
 func TestPartialStartAfterAFailedRunWithoutTestStageCannotPublish(t *testing.T) {
-	for _, start := range []string{"review", "style-apply"} {
+	for _, start := range []string{"review"} {
 		t.Run(start, func(t *testing.T) {
 			w, ws, remote, _ := githubWorld(t, "success", localTest)
 			w.noTestStage()
