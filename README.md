@@ -59,7 +59,7 @@ A task lives in a project and points at a workspace, which is your code repo in 
 
 `ensign` is the binary that does the bookkeeping. Claude Code calls it from its hooks, so it sees each agent dispatch and each report.
 
-The agents are role definitions in [`roles/`](roles): an orchestrator that leads a run, a coder, reviewers, a style reviewer, a tester, a documentation writer, an explorer for reading code, a reader for external content (present only when `bridge.yaml` declares it under `connectors:`), a secretary that composes the daily briefing from what the readers gathered and tracks its items and goals through the bridge tasks they list (present under the same condition), a style generator that proposes style rules, and a curator that maintains skills, style guides and the documents a bridge declares. Each role file sets the agent's job and its Claude model.
+The agents are role definitions in [`roles/`](roles): an orchestrator that leads a run, a coder, reviewers, a style reviewer (which applies style-only review findings), a tester, a documentation writer, an explorer for reading code, a reader for external content (present only when `bridge.yaml` declares it under `connectors:`), a secretary that composes the daily briefing from what the readers gathered and tracks its items and goals through the bridge tasks they list (present under the same condition), a style generator that proposes style rules, and a curator that maintains skills, style guides and the documents a bridge declares. Each role file sets the agent's job and its Claude model.
 
 ## How a run works
 
@@ -68,13 +68,13 @@ The session agent plans the work with you and doesn't edit code itself, with one
 A pipeline is a YAML file. The default one, [`pipelines/coding.yaml`](pipelines/coding.yaml), defines this loop:
 
 ```
-code -> review -> style -> test -> docs -> success
-  ^        |                 |
-  +--------+  findings       |
-  +--------------------------+  fail
+code -> review -> style-apply -> test -> docs -> success
+  ^        |                        |
+  +--------+  findings              |
+  +-------------------------------+  fail
 ```
 
-Each stage declares its outcomes and where each one goes. A review with findings returns to code, and a failed test returns to code. The docs stage updates the files a project declares in `@docs` and is skipped when it declares none. Two budgets bound the loop: `coder-loop` counts passes through the code stage and `test` counts test cycles, each 3 by default. A run that exhausts a budget ends in an error instead of retrying.
+Each stage declares its outcomes and where each one goes. The code stage is one coder, or a swarm of up to 5 on separate files followed by a gather that gets it compiling. Review runs in parallel over dimensions, `correctness` and `style` by default. A review with non-style findings returns to code (the style findings go to the coders too), and a failed test returns to code. When style is the only dimension with findings, the style-apply stage applies them in place with behaviour-preserving edits and the run goes on to test without a coder pass; a clean review skips style-apply. The docs stage updates the files a project declares in `@docs` and is skipped when it declares none. Two budgets bound the loop: `coder-loop` counts passes through the code stage and `test` counts test cycles, each 3 by default. A run that exhausts a budget ends in an error instead of retrying.
 
 Test results come from the project's `@test` command. If the binding is marked `plain`, `ensign` runs the command itself and uses the exit code, with no tester agent involved. A command in a plain stage can append a short notice to the file named by `STARSHIP_NOTICES`, and it reaches the report without changing the outcome. Otherwise a tester agent runs the suite and reports.
 
@@ -84,7 +84,7 @@ A PreToolUse hook checks each agent dispatch against the pipeline, and refuses o
 
 When an agent finishes, a SubagentStop hook reads its report. If the outcome is missing or isn't one the stage declares, the hook sends the agent back to fix it. An orchestrator that tries to hand back early gets refused until the pipeline has finished.
 
-The same PreToolUse hook checks every Edit, Write and NotebookEdit against the folders the caller may edit. The session gets the bridge, coders and style reviewers get their run's code, scratch and evidence folders, and other agents get temp and their run's scratch and evidence folders. The session also gets one code folder for one piece of work after a direct edit is opened with `go`, never a folder a live run holds. This check doesn't cover shell commands, so a Bash write isn't blocked.
+The same PreToolUse hook checks every Edit, Write and NotebookEdit against the folders the caller may edit. The session gets the bridge, coders and the style-apply stage's style reviewer get their run's code, scratch and evidence folders, and other agents get temp and their run's scratch and evidence folders. The session also gets one code folder for one piece of work after a direct edit is opened with `go`, never a folder a live run holds. This check doesn't cover shell commands, so a Bash write isn't blocked.
 
 The same hook refuses a Bash command from a read-only agent (an explorer or a reviewer) that changes a remote: a `git push`, a `gh` write, a registry publish, or an `ensign` command that pushes. A push to a local path is allowed, so git behaviour can be probed in a scratch repository. This catches accidents; it isn't a security boundary.
 
@@ -146,7 +146,7 @@ Standing rules for every agent live in Markdown files with no size limit: `RULES
 Four extensions ship with starship, and a project turns each one on through `use:`:
 
 - [`git-catalog`](extensions/git-catalog) commits each coder pass and squashes the commits into one when you ask.
-- [`style-learning`](extensions/style-learning) records what the style pass finds in a per-project style guide and adds the guide's active rules to the coder's brief. You can seed it with style docs or example code.
+- [`style-learning`](extensions/style-learning) records what the style review finds in a per-project style guide and adds the guide's active rules to the coder's brief. You can seed it with style docs or example code.
 - [`impact`](extensions/impact) keeps an `## Impact` section in each task, with your own words and lines the session infers from the task's journal and links, marked `[inferred]`. Ask for a period and the session writes your brag file (`notes/focal/<period>.brag.md`) from that period's tasks, by theme, with no pipeline run. Declare `focal:` (a period, its end date, an optional start date and an optional rubric under `notes/`) in `bridge.yaml` and the secretary keeps that file current on each briefing pass, from closed tasks and from work found in your sources. A bridge turns it on with `use: [impact]`, and without it the extension leaves no trace in the help.
 - [`github-pr`](extensions/github-pr) gives each task its own branch and can use your own tests or the repository's CI. After a task passes, you ask for a pull request or for it to go straight to the main branch.
 

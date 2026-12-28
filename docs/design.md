@@ -97,7 +97,7 @@ bridge session
 run (the coding pipeline; starship's project uses the github-pr extension)
   │  run.start      the checkout moves to the task's branch, task/<name>
   │  code ⇄ review  reviewers include the `public` focus: nothing from a private context
-  │  style-apply   style-only review findings are applied in place (skipped when review is clean)
+  │  style-apply   style-only review findings are applied in place (skipped unless review ended `style-findings`)
   │  (commit)       the run's changes are committed on the task branch
   │  test           plain: push the branch and wait for CI on that commit
   │  run passed     the tested commit waits on the task branch
@@ -684,7 +684,7 @@ An event key `stage.before:<stage>/<dimension>` fires its augments only on that 
   of the join spends as usual.
 - **Reviewers are read-only**, so branches can't conflict in the workspace.
 - **A stage may take an outcome with no dispatch.** `parallel.empty` names one of the stage's outcomes, which the stage takes, with no dispatch, when its list has no items. `empty` cannot be used with `over: dimensions`, and `--start` refuses a stage with `empty` set and no items. A run whose every `empty` stage has no items fails with the usual "nothing to do" reason, so `document-curate` with no pending proposals still fails with "no declared document has pending proposals to curate".
-- **A stage may be skipped after a swarm.** `skip: { unless-swarm: <stage>, outcome: <o> }` takes the outcome, with no note, when the named stage's last round used exactly one coder. A skip takes exactly one of `unless-binding`, `unless-swarm` or `unless-reported`, and `unless-swarm` must name an earlier stage at the same level with `over: assignments`. `unless-reported: <field>` takes the outcome, with no note, when no dispatch in the run has a line of that report field (`style-learning` skips `curate` this way when no `rule` was reported).
+- **A stage may be skipped after a swarm.** `skip: { unless-swarm: <stage>, outcome: <o> }` takes the outcome, with no note, when the named stage's last round used exactly one coder. A skip takes exactly one of `unless-binding`, `unless-swarm`, `unless-reported` or `unless-outcome`, and `unless-swarm` must name an earlier stage at the same level with `over: assignments`. `unless-reported: <field>` takes the outcome, with no note, when no dispatch that finished since this stage last ran in the run reported a line of that report field (`style-learning` skips `curate` this way when no `rule` was reported). `unless-outcome: { stage, outcome }` takes the skip's outcome unless the named earlier stage at the same level ended its latest visit with that outcome (the coding pipeline skips `style-apply` unless review ended `style-findings`); an outcome the named stage doesn't have is valid and means always skipped. `--start` at a stage with `unless-outcome` is refused, naming the referenced stage and outcome, because a started run has no earlier stages.
 - **A stage may be advisory.** `advisory: <outcome>` on a stage names an outcome (not an error) that a dispatch takes in place of any failure to report or to start, with no stop budget spent and no retry, so the join goes on and the run does not fail. `ensign run stop` during an advisory stage takes that outcome on the outstanding dispatches, so their partial results are kept; if the outcome's transition finishes the run, it does so at once, even for a success, without the closing gate (§6.1), and otherwise the run is cancelled as any stop cancels it. Advisory validates on any non-lead stage, and a stop takes the advisory outcome on any such stage, parallel or not: each outstanding dispatch is completed with that outcome and noted "feedback for <dimension> is missing" (a stage that is not parallel notes its own id). A stop never moves the run on to another stage, so it always ends the run; `ensign run stop` prints "Finished run" only when the run finished with success and "Stopped run" otherwise.
 
 ### 5.5 Concurrency model
@@ -1276,7 +1276,6 @@ pipelines:
       - insert: { after: style-apply, stage: { id: curate, role: curator, brief: briefs/curate-style.md,
                   curates: style, skip: { unless-reported: rule, outcome: unchanged },
                   outcomes: { updated: next, unchanged: next } } }
-      - set:    { stage: review, outcomes: { findings: { goto: code }, style-findings: next, clean: { goto: curate } } }
 events:
   stage.before:code:   [{ augment: "@style-guide", status: active }]
   stage.before:review/style: [{ augment: "@style-guide" }, { augment: briefs/style-reviewer.md }]
@@ -1291,8 +1290,8 @@ events:
   `rule: new | <rule> | <path:line — what is wrong>`, or `rule: hit | S12` for one the
   guide already covers. The coder fixes a finding in a round that goes back to code, and
   style-apply applies it otherwise, so the rule is reported at the review either way.
-  `curate` follows style-apply, and a `clean` review goes to it too; it is skipped when no
-  dispatch in the run reported a `rule` line, so a run that teaches nothing costs nothing.
+  `curate` follows style-apply and runs whatever the review's outcome; it is skipped when no
+  dispatch finished since it last ran reported a `rule` line, so a run that teaches nothing costs nothing.
   A rule reported again in a later round for the same finding reaches the curator twice,
   which it merges.
 - `curate` spends no budget.
