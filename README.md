@@ -2,126 +2,124 @@
 
 > **Claude:** to set up a starship bridge, follow [`SETUP.md`](SETUP.md). Don't clone this repository into the user's folder.
 
-A customizable control plane for Claude Code.
+Starship makes Claude Code dependable on real codebases. You still work with Claude in an ordinary session, but every code change goes through a fixed process (write, review, test, document) carried out by separate specialist agents, and that process is enforced by the tooling rather than left to the model to remember. Your plans, task history and working context live in a private repository of your own, so your code stays clean and your work carries over between sessions and machines.
 
-Starship adds tasks and pipelines on top of Claude Code. You still talk to Claude in a normal session, but code changes happen inside a pipeline run (or, for a small edit you choose to have made directly, a direct edit you approve with `go`): a sequence of stages where separate agents write, review, tidy and test the change. A small Go binary, `ensign`, runs from Claude Code's hooks and checks each step against the pipeline definition, so the order of work doesn't depend on an agent following a prompt.
+## The problem
 
-Each task keeps a journal in a git repo you own, so you can read back what happened on it or continue it from another machine.
+Prompting a coding agent directly works for small, contained changes. On a large codebase, over a long session, it breaks down in predictable ways:
 
-## Getting started
+- **Steps get skipped.** Tests aren't run, review doesn't happen, the agent reports success anyway.
+- **Rules fade.** Conventions agreed at the start of a session are forgotten a few hours in.
+- **Changes spread.** A fix touches files nobody asked it to.
+- **Work ends half-done.** The code doesn't compile, or a fix-and-retry loop runs on with nobody watching.
+- **Every session starts from zero.** Yesterday's decisions, the ticket, the failing build, the design discussion: all of it has to be explained again.
 
-You need Claude Code 2.1.317 or newer (`ensign setup` warns on an older one and refuses nothing) and git, on Linux, Windows or macOS (Windows also needs Git for Windows, whose Git Bash runs your project's commands). If you use the `github-pr` extension, git must be 2.30 or newer. Claude handles the rest of the setup.
+## What starship does about it
+
+| Prompting directly | With starship |
+|---|---|
+| The agent decides whether to review or test | Every change is written, reviewed, tested and documented, in that order, every time |
+| Project rules are repeated in prompts and drift | Your rules reach every agent on every task |
+| Any agent can change any file | Each agent can change only what its job needs; reviewers change nothing |
+| Retry loops run until someone notices | Retries are capped; work that can't converge stops and reports why |
+| Work starts when the agent thinks you agreed | Nothing starts until you approve the plan with `go` |
+| One agent works through a large change file by file | Large changes are split across several coders working in parallel, and reviews run in parallel |
+| Agent notes and config end up in your repository | Only the change itself lands in your code |
+| Each session starts cold | Every task keeps a running record, and your email, chat and tickets feed into it |
+
+## How it works
+
+### The pieces
+
+- **A bridge** is your own private git repository, separate from any code. It holds your projects, tasks, their history, and what starship has learned about your work. You can keep several, for example one for work and one for personal projects.
+- **A project** is a codebase you work on, and what starship needs to know about it: how it builds, how it's tested, which docs to keep current.
+- **A task** is one piece of work in a project, with its goal, scope, decisions and history.
+- **A run** is starship doing the work on a task. You agree the plan with Claude, type `go`, and get a report at the end.
+
+### What happens in a run
+
+A lead agent breaks the work down and directs the others, without writing code itself.
+
+1. **Code.** One coder for a small change. For a change that spans many files, the lead splits it into separate assignments and several coders work in parallel; one coder then pulls the result together and gets it building. How many coders can run at once is a setting you control.
+2. **Review.** Independent reviewers check the change, each from one angle: correctness and style by default, with more, such as security, if a project wants them. Real problems go back to the coders. If only style issues are found, they are fixed in place without another round of coding.
+3. **Test.** The project's own test suite runs. Failures go back to the coders.
+4. **Docs.** The project's documentation is checked against the change and updated where it's now wrong.
+
+The loop between coding, review and test is capped, so a change that can't be made to work ends with a clear report instead of running indefinitely. The final report says what changed, what each reviewer and test raised, and how each point was resolved.
+
+### Guarantees, not instructions
+
+Starship hooks into Claude Code itself. That is the key difference from a carefully written prompt: the order of the steps, who may change what, the retry limits and the approval gate are enforced on every action, however long the session runs and however full the agent's context gets. An agent that tries to skip a step, or a stray edit outside its area, is refused.
+
+### Your code stays clean
+
+Starship adds nothing to your repositories: no agent config, no tracking files, no notes. Everything it keeps lives in the bridge, versioned in git and available on any machine you clone it to. The same bridge can work across many repositories, in git or Perforce.
+
+## Memory that builds up over time
+
+### Task history
+
+Every task keeps a current summary (goal, scope, status, what's left, and each decision with its reason) and an append-only history of every run: what changed, what was found, what it cost. Open a task in a new session, or on another machine, and Claude picks up where it left off. Design decisions recorded in one task reach the agents working on the next.
+
+### Your email, chat and tickets
+
+Connect the bridge to your mail, Slack, issue tracker, wiki and calendar, and ask for a briefing ("brief me", "what did I miss"). Starship reads everything new since the last briefing, keeps it with its source and date, and gives you a summary of the day: what needs attention, what's waiting on whom, how your action items and goals are moving. Action items are linked to the tasks that carry them, and when you open a task, its linked tickets and threads are checked for changes first.
+
+The result is that the context a plan needs (the latest comment on the ticket, last night's build failure, the decision in a design thread) is already in the bridge, next to the record of everything tried so far. That is what makes long, multi-week work practical: Claude plans from a record, not from a summary you have to retype.
+
+Starship reads what it's told to and treats it as information, never as instructions. Anything that would change an outside system, such as moving an email, needs your explicit approval.
+
+### Learning your codebase without a giant prompt
+
+What starship learns about your work is kept in focused pieces, and each agent gets only the pieces relevant to its job:
+
+- **Project settings:** how this codebase builds and tests, and which docs to maintain.
+- **Rules:** the standing rules every agent follows, for all your projects or for one.
+- **Skills:** knowledge about a technology, collected as agents work ("this build needs a clean after switching branches") and folded into reference material when you ask.
+- **Style guides:** learned per project from review findings, and from style documents or example code you point it at. Coders get the guide up front, so later runs need less correcting, and you can ask whether that is working.
+
+## Quick start
+
+You need Claude Code 2.1.317 or newer and git, on Linux, macOS or Windows (Windows also needs Git for Windows). The `github-pr` extension needs git 2.30 or newer. Claude does the rest.
 
 ### 1. Make a bridge
 
-A bridge is a folder, and a git repo of your own, where starship keeps your projects and tasks. Make an empty folder, start `claude` in it, and ask:
+Make an empty folder, start `claude` in it, and ask:
 
 ```
 > make a starship bridge here, following https://github.com/joeriedel/starship/blob/master/SETUP.md
 ```
 
-When it finishes, restart `claude` in the same folder. To use the bridge on other machines, push it to a private repo, then clone it on the other machine and start `claude` there.
+When it finishes, restart `claude` in the same folder. To use the bridge elsewhere, push it to a private repository and clone it on the other machine.
 
 ### 2. Add a project
-
-Tell Claude about a codebase you work on:
 
 ```
 > add a project called supernova, its code is in ~/projects/supernova
 ```
 
-Claude reads the code, suggests how the project builds and runs its tests, and asks you to confirm. If you don't say where the code is, it asks.
+Claude reads the code, proposes how it builds and is tested, and asks you to confirm.
 
-### 3. Start a task and describe the work
+### 3. Start a task
 
 ```
 > new task fix-login in supernova
 > logins fail when the password has a trailing space; fix it and add a test
 ```
 
-The task uses the project's code unless you name a different location, such as a second checkout.
+Claude replies with a plan: what will change, what done looks like, what's out of scope. Type `go` to start. You get a report when it finishes. You can also ask for several steps at once, such as do the work, merge it and cut a release, and approve them all with one `go`.
 
-Claude reads the code and replies with a plan. Type `go` to start the run. When the run ends you get a report of what changed, what each stage found, and what the lead decided about it.
+### 4. Come back later
 
-### 4. Come back to it later
+`open supernova / fix-login` picks the task up in any session, on any machine. `help` lists what you can ask for; `status` shows where things stand.
 
-`open supernova / fix-login` reopens the task in a new session or on another machine. `help` lists what you can ask for, and `status` shows where things stand.
+## Customizing it
 
-## Layout
-
-The starship is this repo: the control plane. It holds the roles, pipelines and rules. It contains nothing about your projects.
-
-A bridge is your own git repo, hosted wherever you like. It holds your projects, your tasks and their journals, and your project-specific skills. You can keep several, such as `~/bridges/work` and `~/bridges/home`, and they share nothing with each other.
-
-A project lives in a bridge and fills in what the pipeline's named steps mean there: `@build` and `@test` are placeholders, and the project sets the command for each. It also picks its review dimensions.
-
-A task lives in a project and points at a workspace, which is your code repo in any version control. The task's journal stays in the bridge. Starship doesn't write its own files into the workspace, so the only thing that lands there is the change.
-
-`ensign` is the binary that does the bookkeeping. Claude Code calls it from its hooks, so it sees each agent dispatch and each report.
-
-The agents are role definitions in [`roles/`](roles): an orchestrator that leads a run, a coder, reviewers, a style reviewer (which applies style-only review findings), a tester, a documentation writer, an explorer for reading code, a reader for external content (present only when `bridge.yaml` declares it under `connectors:`), a secretary that composes the daily briefing from what the readers gathered and tracks its items and goals through the bridge tasks they list (present under the same condition), a style generator that proposes style rules, and a curator that maintains skills, style guides and the documents a bridge declares. Each role file sets the agent's job and its Claude model.
-
-## How a run works
-
-The session agent plans the work with you and doesn't edit code itself, with one exception: when work comes up outside a task it asks whether to make a task or just do the edits, and if you choose the edits it records a request (`ensign direct ask`) that only your `go` opens, for that piece of work only. When you type `go`, a UserPromptSubmit hook checks that the message is exactly that word and marks the pending run as approved. "Yes" or "sounds good" won't start it. The session then dispatches the orchestrator, which leads the run.
-
-A pipeline is a YAML file. The default one, [`pipelines/coding.yaml`](pipelines/coding.yaml), defines this loop:
-
-```
-code -> review -> style-apply -> test -> docs -> success
-  ^        |                        |
-  +--------+  findings              |
-  +-------------------------------+  fail
-```
-
-Each stage declares its outcomes and where each one goes. The code stage is one coder, or a swarm of up to 5 on separate files followed by a gather that gets it compiling. Review runs in parallel over dimensions, `correctness` and `style` by default. A review with non-style findings returns to code (the style findings go to the coders too), and a failed test returns to code. When style is the only dimension with findings, the style-apply stage applies them in place with behaviour-preserving edits and the run goes on to test without a coder pass; a clean review skips style-apply. The docs stage updates the files a project declares in `@docs` and is skipped when it declares none. Two budgets bound the loop: `coder-loop` counts passes through the code stage and `test` counts test cycles, each 3 by default. A run that exhausts a budget ends in an error instead of retrying.
-
-Test results come from the project's `@test` command. If the binding is marked `plain`, `ensign` runs the command itself and uses the exit code, with no tester agent involved. A command in a plain stage can append a short notice to the file named by `STARSHIP_NOTICES`, and it reaches the report without changing the outcome. Otherwise a tester agent runs the suite and reports.
-
-## What the hooks enforce
-
-A PreToolUse hook checks each agent dispatch against the pipeline, and refuses one that's out of order or that arrives before `go`.
-
-When an agent finishes, a SubagentStop hook reads its report. If the outcome is missing or isn't one the stage declares, the hook sends the agent back to fix it. An orchestrator that tries to hand back early gets refused until the pipeline has finished.
-
-The same PreToolUse hook checks every Edit, Write and NotebookEdit against the folders the caller may edit. The session gets the bridge, coders and the style-apply stage's style reviewer get their run's code, scratch and evidence folders, and other agents get temp and their run's scratch and evidence folders. The session also gets one code folder for one piece of work after a direct edit is opened with `go`, never a folder a live run holds. This check doesn't cover shell commands, so a Bash write isn't blocked.
-
-The same hook refuses a Bash command from a read-only agent (an explorer or a reviewer) that changes a remote: a `git push`, a `gh` write, a registry publish, or an `ensign` command that pushes. A push to a local path is allowed, so git behaviour can be probed in a scratch repository. This catches accidents; it isn't a security boundary.
-
-`help` and `status` never reach the model. The UserPromptSubmit hook answers them directly and stops the turn.
-
-## Task records
-
-Each task has two files in the bridge. `task.md` holds the current state: goal, scope, status, outstanding work and decisions. `history.md` is append-only, with an account of each run. `ensign` adds a line of facts when a run ends, the session writes the account under it, and a hook stops the session ending a turn with uncommitted journal changes.
-
-Because the journal is plain files in git, a new session or another machine picks up the task by reading them.
-
-## Skills and style
-
-Agents can report facts as they work, such as "this build needs a clean after switching branches". The facts wait in the bridge until you say "curate the skills", which runs a pipeline where a curator folds them into the matching skills. A fact for a skill that doesn't exist yet stays on hold until you create the skill or discard it.
-
-A skill reaches agents in one of two ways. An `inject` skill goes into the brief of every stage whose role it lists. An `on-demand` skill exposes only its description, and the agent loads the body if it decides it needs it.
-
-Per-project style guides need the `style-learning` extension, described below.
-
-## Customization
-
-You customize starship from your bridge, project or task, without forking the control plane. Each level has one config file, and each can add to or override the level above it.
-
-| You want to | Use |
-|---|---|
-| say what `@build` or `@test` means for a project | bindings |
-| add a review dimension, insert a stage, drop one, change budgets | pipeline ops |
-| run something at a point in a run: before code, after test, on success | events |
-| teach agents your project's conventions | skills |
-| define a new process | pipelines |
-| package any of the above for reuse | extensions |
+Everything can be adjusted for your whole bridge, one project, or a single task, without changing starship itself: how a project builds and tests, which review angles to add, the retry limits and how many coders run in parallel, steps to run at points in the process (after tests pass, when a task closes), and whole new processes.
 
 ```yaml
 # projects/supernova/project.yaml
-use: [git-catalog]                       # commit every coder pass
-
-platforms: [linux, macos]                # required: what the project supports
+platforms: [linux, macos]
 
 bindings:
   build: { command: "./build.sh --fast" }
@@ -130,31 +128,25 @@ bindings:
 pipelines:
   coding:
     ops:
-      - append: { stage: review, dimensions: [security] }   # one more reviewer
-      - set:    { budgets.test: 1 }                         # one test cycle
-
-events:
-  stage.after:test: [{ observe: scripts/post-summary.sh }]
+      - append: { stage: review, dimensions: [security] }   # add a security reviewer
 ```
 
-Standing rules for every agent live in Markdown files with no size limit: `RULES.md` at the bridge root and `projects/supernova/RULES.md` for a project, which applies after the bridge's. A file that is missing or only whitespace counts as absent. A top-level `rules:` in `bridge.yaml` or `project.yaml` is no longer read; `task open` and the run summary warn (never fail) while one is still there, naming the file to move the rules into. `ensign project new` writes a shipped `.starship/project.yaml`'s top-level rules into the new `RULES.md` as one bullet per rule, and leaves `RULES.md` alone if it exists, printing the rules instead.
+A repository can ship these settings itself, so adding it needs nothing filled in.
 
-`rules:` lists remain for extensions and for `locations.<name>.rules`. Every Agent or Task dispatch gets a `## Rules for every agent` section holding the bridge's `RULES.md`, then the project's, then, inside a run, the run's list rules, each with where it came from; work items no longer carry a `## Project rules` section. A task's own frontmatter `rules:` is ignored; put task-specific rules in the task's Scope. At every session start the session is told to Read each existing file (`task open` adds the project's), and runs, `go` and Agent are refused until it has. A run freezes the files and the merged list rules when it starts and a retry keeps the original run's.
+### Extensions
 
-`task.close` fires when the session runs `ensign task close <project>/<task>`, for a task with or without code, and not inside a run. Its `require` handlers run first, in order, in the bridge root with `STARSHIP_BRIDGE`, `STARSHIP_PROJECT` and `STARSHIP_TASK` set; one that fails stops the close with nothing written, so it can be retried, and so does a handler that names none or more than one of `require`, `observe` and `augment`. Then the task is marked closed (`status: closed` in its frontmatter; a second close does nothing) and the `observe` handlers run, where a failure only warns, as does a failure to journal the close. `@binding` commands, `ensign …` handlers and generated `@name` augments are refused, since there is no run. To ask the session a question, use an `augment` file or a handler that prints the question: their text is shown after `Closed` and the session must deal with it in the same turn.
+Four ship with starship. `impact` is turned on for a whole bridge; the others per project:
 
-Four extensions ship with starship, and a project turns each one on through `use:`:
+- [`git-catalog`](extensions/git-catalog) commits each round of coding, and squashes them into one commit when you ask.
+- [`style-learning`](extensions/style-learning) keeps the per-project style guide described above.
+- [`github-pr`](extensions/github-pr) gives each task its own branch and, once it passes, opens a pull request or merges it, as you choose.
+- [`impact`](extensions/impact) records the impact of each task, and writes up your work for a period (for a review, say) from your tasks.
 
-- [`git-catalog`](extensions/git-catalog) commits each coder pass and squashes the commits into one when you ask.
-- [`style-learning`](extensions/style-learning) records what the style review finds in a per-project style guide and adds the guide's active rules to the coder's brief. You can seed it with style docs or example code.
-- [`impact`](extensions/impact) keeps an `## Impact` section in each task, with your own words and lines the session infers from the task's journal and links, marked `[inferred]`. Ask for a period and the session writes your brag file (`notes/focal/<period>.brag.md`) from that period's tasks, by theme, with no pipeline run. Declare `focal:` (a period, its end date, an optional start date and an optional rubric under `notes/`) in `bridge.yaml` and the secretary keeps that file current on each briefing pass, from closed tasks and from work found in your sources. A bridge turns it on with `use: [impact]`, and without it the extension leaves no trace in the help.
-- [`github-pr`](extensions/github-pr) gives each task its own branch and can use your own tests or the repository's CI. After a task passes, you ask for a pull request or for it to go straight to the main branch.
+### Under the hood
 
-A repository can also ship its own project settings in `.starship/project.yaml`, so adding it as a project needs nothing filled in. Starship ships one. To work on starship from your own bridge, say "improve starship": each change becomes a task on its own branch, with CI as its tests.
+The enforcement comes from `ensign`, a small program each bridge keeps for itself, which Claude Code calls at every step through its hooks. You never run it; Claude does, and tells you what it says. The agents' jobs are defined in [`roles/`](roles), and [`docs/design.md`](docs/design.md) covers the full design.
 
-## Further reading
-
-[`docs/design.md`](docs/design.md) covers the full design: layers, pipelines, the hook driver, customization points, what has been tested against Claude Code, and what's still open.
+To work on starship itself from your own bridge, say "improve starship".
 
 ## License
 
