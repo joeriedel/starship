@@ -2,7 +2,7 @@
 
 > **Claude:** to set up a starship bridge, follow [`SETUP.md`](SETUP.md). Don't clone this repository into the user's folder.
 
-Starship makes Claude Code dependable on real codebases. You still work with Claude in an ordinary session, but every code change goes through a fixed process (write, review, test, document) carried out by separate specialist agents, and that process is enforced by the tooling rather than left to the model to remember. Your plans, task history and working context live in a private repository of your own, called a bridge, so your code stays clean and your work carries over between sessions and machines.
+Starship makes Claude Code dependable on real codebases. You still work with Claude in an ordinary session, but every code change goes through a fixed multi-agent pipeline (coding, code review, testing, documentation), and Claude Code's hooks enforce it rather than leaving it to the model to remember. Your plans, task history and working context live in a private repository of your own, called a bridge, so your code stays clean and your work carries over between sessions and machines.
 
 ## Quick start
 
