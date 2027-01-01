@@ -6,6 +6,9 @@
 <meta name="color-scheme" content="dark light">
 {% seo %}
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2l3.6 10.4L30 16l-10.4 3.6L16 30l-3.6-10.4L2 16l10.4-3.6z' fill='%2338bdf8'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..900&family=JetBrains+Mono:wght@400..700&display=swap">
 <link rel="stylesheet" href="{{ '/assets/css/site.css' | relative_url }}">
 </head>
 {% assign home = false %}{% if page.url == "/" or page.url == "/index.html" %}{% assign home = true %}{% endif %}
@@ -23,7 +26,8 @@
 <main class="wrap">
   {% if home %}<p class="kicker">Claude Code · multi-agent pipeline</p>{% endif %}
   <article class="content">
-{{ content }}
+{% if home %}{% capture lead %}<h1 id="starship">Starship</h1>
+<p class="lead">{{ site.description }}</p>{% endcapture %}{{ content | replace_first: '<h1 id="starship">Starship</h1>', lead }}{% else %}{{ content }}{% endif %}
   </article>
 </main>
 <footer class="wrap foot">
