@@ -2,6 +2,8 @@
 
 > **Claude:** to set up a starship bridge, follow [`SETUP.md`](SETUP.md). Don't clone this repository into the user's folder.
 
+[![CI](https://github.com/joeriedel/starship/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/joeriedel/starship/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/joeriedel/starship?include_prereleases&sort=semver)](https://github.com/joeriedel/starship/releases) [![License](https://img.shields.io/github/license/joeriedel/starship)](https://github.com/joeriedel/starship/blob/master/LICENSE)
+
 Starship makes Claude Code dependable on real codebases. You still work with Claude in an ordinary session, but every code change goes through a fixed multi-agent pipeline (coding, code review, testing, documentation), and Claude Code's hooks enforce it rather than leaving it to the model to remember. Your plans, task history and working context live in a private repository of your own, called a bridge, so your code stays clean and your work carries over between sessions and machines.
 
 ## Quick start

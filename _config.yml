@@ -1,6 +1,9 @@
 # GitHub Pages site: README.md is the home page; SETUP.md and docs/design.md are published alongside it. The look is _layouts/default.html and assets/css/site.css.
 title: Starship
 description: "Hook-enforced multi-agent pipeline for Claude Code: plan, parallel coding, review, test and docs, with task history kept in a private repo."
+defaults:
+  - scope: { path: "" }
+    values: { image: /assets/og.png }
 plugins:
   - jekyll-seo-tag
   - jekyll-sitemap
