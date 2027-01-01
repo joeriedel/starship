@@ -47,6 +47,10 @@ A lead agent breaks the work down and directs the others, without writing code i
 
 The loop between coding, review and test is capped, so a change that can't be made to work ends with a clear report instead of running indefinitely. The final report says what changed, what each reviewer and test raised, and how each point was resolved.
 
+### Working directly, without a run
+
+When you'd rather prompt the agent yourself than hand the work to a pipeline, ask for a direct edit. Once you type `go`, the session agent works in that folder as an ordinary coding assistant, doing what you ask and nothing more. No stages run automatically, so you decide what gets built, tested and reviewed. The approval covers that folder and that piece of work only, and a folder an active run is using stays off limits.
+
 ### Guarantees, not instructions
 
 Starship hooks into Claude Code itself. That is the key difference from a carefully written prompt: the order of the steps, who may change what, the retry limits and the approval gate are enforced on every action, however long the session runs and however full the agent's context gets. An agent that tries to skip a step, or a stray edit outside its area, is refused.
