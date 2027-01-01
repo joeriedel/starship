@@ -6,7 +6,9 @@ name: ci
 on:
   push:
     branches: [master, "task/**"]
+    paths: ["**.go", go.mod, go.sum, "roles/**", "pipelines/**", "manual/**", "extensions/**", "briefs/**", "testdata/**", .github/workflows/ci.yml]
   pull_request:
+    paths: ["**.go", go.mod, go.sum, "roles/**", "pipelines/**", "manual/**", "extensions/**", "briefs/**", "testdata/**", .github/workflows/ci.yml]
 
 jobs:
   test:
