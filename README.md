@@ -141,17 +141,17 @@ A repository can ship these settings itself, so adding it needs nothing filled i
 
 Four ship with starship. `impact` is turned on for a whole bridge; the others per project:
 
-- [`git-catalog`](extensions/git-catalog) commits each round of coding, and squashes them into one commit when you ask.
-- [`style-learning`](extensions/style-learning) keeps the per-project style guide described above.
-- [`github-pr`](extensions/github-pr) gives each task its own branch and, once it passes, opens a pull request or merges it, as you choose. It needs git 2.30 or newer.
-- [`impact`](extensions/impact) records the impact of each task, and writes up your work for a period (for a review, say) from your tasks.
+- [`git-catalog`](https://github.com/joeriedel/starship/tree/master/extensions/git-catalog) commits each round of coding, and squashes them into one commit when you ask.
+- [`style-learning`](https://github.com/joeriedel/starship/tree/master/extensions/style-learning) keeps the per-project style guide described above.
+- [`github-pr`](https://github.com/joeriedel/starship/tree/master/extensions/github-pr) gives each task its own branch and, once it passes, opens a pull request or merges it, as you choose. It needs git 2.30 or newer.
+- [`impact`](https://github.com/joeriedel/starship/tree/master/extensions/impact) records the impact of each task, and writes up your work for a period (for a review, say) from your tasks.
 
 ### Under the hood
 
-The enforcement comes from `ensign`, a small program each bridge keeps for itself, which Claude Code calls at every step through its hooks. You never run it; Claude does, and tells you what it says. The agents' jobs are defined in [`roles/`](roles), and [`docs/design.md`](docs/design.md) covers the full design.
+The enforcement comes from `ensign`, a small program each bridge keeps for itself, which Claude Code calls at every step through its hooks. You never run it; Claude does, and tells you what it says. The agents' jobs are defined in [`roles/`](https://github.com/joeriedel/starship/tree/master/roles), and [`docs/design.md`](https://github.com/joeriedel/starship/blob/master/docs/design.md) covers the full design.
 
 To work on starship itself from your own bridge, say "improve starship".
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/joeriedel/starship/blob/master/LICENSE)
