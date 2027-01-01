@@ -2,7 +2,42 @@
 
 > **Claude:** to set up a starship bridge, follow [`SETUP.md`](SETUP.md). Don't clone this repository into the user's folder.
 
-Starship makes Claude Code dependable on real codebases. You still work with Claude in an ordinary session, but every code change goes through a fixed process (write, review, test, document) carried out by separate specialist agents, and that process is enforced by the tooling rather than left to the model to remember. Your plans, task history and working context live in a private repository of your own, so your code stays clean and your work carries over between sessions and machines.
+Starship makes Claude Code dependable on real codebases. You still work with Claude in an ordinary session, but every code change goes through a fixed process (write, review, test, document) carried out by separate specialist agents, and that process is enforced by the tooling rather than left to the model to remember. Your plans, task history and working context live in a private repository of your own, called a bridge, so your code stays clean and your work carries over between sessions and machines.
+
+## Quick start
+
+You need Claude Code 2.1.317 or newer and git, on Linux, macOS or Windows (Windows also needs Git for Windows). Claude does the rest.
+
+### 1. Make a bridge
+
+Make an empty folder, start `claude` in it, and ask:
+
+```
+> make a starship bridge here, following https://github.com/joeriedel/starship/blob/master/SETUP.md
+```
+
+When it finishes, restart `claude` in the same folder. To use the bridge elsewhere, push it to a private repository and clone it on the other machine.
+
+### 2. Add a project
+
+```
+> add a project called supernova, its code is in ~/projects/supernova
+```
+
+Claude reads the code, proposes how it builds and is tested, and asks you to confirm.
+
+### 3. Start a task
+
+```
+> new task fix-login in supernova
+> logins fail when the password has a trailing space; fix it and add a test
+```
+
+Claude replies with a plan: what will change, what done looks like, what's out of scope. Type `go` to start. You get a report when it finishes. You can also ask for several steps at once, such as do the work, merge it and cut a release, and approve them all with one `go`.
+
+### 4. Come back later
+
+`open supernova / fix-login` picks the task up in any session, on any machine. `help` lists what you can ask for; `status` shows where things stand.
 
 ## The problem
 
@@ -49,7 +84,7 @@ The loop between coding, review and test is capped, so a change that can't be ma
 
 ### Working directly, without a run
 
-When you'd rather prompt the agent yourself than hand the work to a pipeline, ask for a direct edit. Once you type `go`, the session agent works in that folder as an ordinary coding assistant, doing what you ask and nothing more. No stages run automatically, so you decide what gets built, tested and reviewed. The approval covers that folder and that piece of work only, and a folder an active run is using stays off limits.
+When you'd rather prompt the agent yourself than hand the work to a pipeline, ask for a direct edit. Once you type `go`, the session agent works in that folder as an ordinary coding assistant. No stages run automatically, so you decide what gets built, tested and reviewed.
 
 ### Guarantees, not instructions
 
@@ -82,41 +117,6 @@ What starship learns about your work is kept in focused pieces, and each agent g
 - **Skills:** knowledge about a technology, collected as agents work ("this build needs a clean after switching branches") and folded into reference material when you ask.
 - **Style guides:** learned per project from review findings, and from style documents or example code you point it at. Coders get the guide up front, so later runs need less correcting, and you can ask whether that is working.
 
-## Quick start
-
-You need Claude Code 2.1.317 or newer and git, on Linux, macOS or Windows (Windows also needs Git for Windows). The `github-pr` extension needs git 2.30 or newer. Claude does the rest.
-
-### 1. Make a bridge
-
-Make an empty folder, start `claude` in it, and ask:
-
-```
-> make a starship bridge here, following https://github.com/joeriedel/starship/blob/master/SETUP.md
-```
-
-When it finishes, restart `claude` in the same folder. To use the bridge elsewhere, push it to a private repository and clone it on the other machine.
-
-### 2. Add a project
-
-```
-> add a project called supernova, its code is in ~/projects/supernova
-```
-
-Claude reads the code, proposes how it builds and is tested, and asks you to confirm.
-
-### 3. Start a task
-
-```
-> new task fix-login in supernova
-> logins fail when the password has a trailing space; fix it and add a test
-```
-
-Claude replies with a plan: what will change, what done looks like, what's out of scope. Type `go` to start. You get a report when it finishes. You can also ask for several steps at once, such as do the work, merge it and cut a release, and approve them all with one `go`.
-
-### 4. Come back later
-
-`open supernova / fix-login` picks the task up in any session, on any machine. `help` lists what you can ask for; `status` shows where things stand.
-
 ## Customizing it
 
 Everything can be adjusted for your whole bridge, one project, or a single task, without changing starship itself: how a project builds and tests, which review angles to add, the retry limits and how many coders run in parallel, steps to run at points in the process (after tests pass, when a task closes), and whole new processes.
@@ -143,7 +143,7 @@ Four ship with starship. `impact` is turned on for a whole bridge; the others pe
 
 - [`git-catalog`](extensions/git-catalog) commits each round of coding, and squashes them into one commit when you ask.
 - [`style-learning`](extensions/style-learning) keeps the per-project style guide described above.
-- [`github-pr`](extensions/github-pr) gives each task its own branch and, once it passes, opens a pull request or merges it, as you choose.
+- [`github-pr`](extensions/github-pr) gives each task its own branch and, once it passes, opens a pull request or merges it, as you choose. It needs git 2.30 or newer.
 - [`impact`](extensions/impact) records the impact of each task, and writes up your work for a period (for a review, say) from your tasks.
 
 ### Under the hood
